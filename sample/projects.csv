@@ -1,0 +1,6 @@
+id,name,client_name,contract_value,total_cost,monthly_burn,retention_pct,retention_held,vendor_dues,start_date,end_date,status
+proj-1,NH-48 Highway Widening (Pkg III),National Highways Authority of India (NHAI),35000000,30200000,0,5.0,1800000,1000000,2026-06-14,2027-06-09,Ongoing
+proj-2,Jaipur Municipal Ring Road,Jaipur Development Authority (JDA),25000000,21500000,0,5.0,1200000,600000,2026-07-24,2027-05-20,Ongoing
+proj-3,Bhiwadi Industrial Logistics Park,RIICO Rajasthan,20000000,17400000,0,5.0,1000000,400000,2026-09-12,2027-07-09,Ongoing
+proj-4,Alwar District Hospital Annex,Rajasthan PWD,95000000,82200000,0,5.0,3800000,0,2024-10-22,2025-10-27,Completed
+proj-5,Kota Smart City Drainage Phase I,Kota Smart City Ltd,72000000,63400000,0,5.0,0,0,2024-06-04,2025-05-30,Completed

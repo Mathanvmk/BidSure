@@ -1,0 +1,19 @@
+@'
+# Frontend / Node
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+.env
+.env.*
+!.env.example
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Local / Uploads
+uploads/
+'@ | Out-File -FilePath .gitignore -Encoding utf8

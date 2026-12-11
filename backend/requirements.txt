@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+pydantic>=2.7
+pydantic-settings
+pymupdf
+rapidfuzz
+google-genai
+openpyxl
+reportlab
+python-multipart
+sqlalchemy
+psycopg[binary]
+supabase
+pytest
+httpx

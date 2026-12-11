@@ -1,0 +1,4 @@
+id,project_id,project_name,bg_number,bank_name,amount,margin_pct,margin_amount,issue_date,expiry_date,status
+bg-1,proj-1,NH-48 Highway Widening (Pkg III),BG-SBI-2024-118,State Bank of India (SBI),11000000,20.0,2200000,2025-12-29,2026-12-29,Active
+bg-2,proj-2,Jaipur Municipal Ring Road,BG-SBI-2024-245,State Bank of India (SBI),8500000,20.0,1700000,2026-05-05,2027-05-05,Active
+bg-3,proj-3,Bhiwadi Industrial Logistics Park,BG-SBI-2025-032,State Bank of India (SBI),6500000,20.0,1300000,2026-09-02,2027-09-02,Active

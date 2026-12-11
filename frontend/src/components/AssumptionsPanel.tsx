@@ -1,0 +1,123 @@
+import { SlidersHorizontal, RotateCcw } from 'lucide-react'
+import { Assumptions } from '@/types/bidsure'
+import { Card, CardHeader, CardTitle, CardContent, Input, Button } from './ui/primitives'
+import { FactEstimateBadge } from './FactEstimateBadge'
+
+interface AssumptionFieldMeta {
+  key: keyof Omit<Assumptions, 'kinds'>
+  label: string
+  step: string
+  unit: string
+}
+
+const ASSUMPTION_FIELDS: AssumptionFieldMeta[] = [
+  {
+    key: 'client_payment_lag_days',
+    label: 'Client Payment Lag',
+    step: '1',
+    unit: 'days',
+  },
+  {
+    key: 'retention_release_months',
+    label: 'Retention Release Period',
+    step: '1',
+    unit: 'months',
+  },
+  {
+    key: 'monthly_cost_pct',
+    label: 'Monthly Project Cost Ratio',
+    step: '0.5',
+    unit: '%',
+  },
+  {
+    key: 'bg_margin_pct',
+    label: 'BG Cash Margin Blocked',
+    step: '1',
+    unit: '%',
+  },
+  {
+    key: 'bg_commission_pct',
+    label: 'BG Annual Commission',
+    step: '0.1',
+    unit: '%',
+  },
+  {
+    key: 'min_cash_buffer_pct',
+    label: 'Min Cash Buffer Floor',
+    step: '0.5',
+    unit: '%',
+  },
+]
+
+export function AssumptionsPanel({
+  assumptions,
+  onChange,
+  onReset,
+  onApply,
+  loading = false,
+}: {
+  assumptions: Assumptions
+  onChange: (next: Assumptions) => void
+  onReset: () => void
+  onApply: () => void
+  loading?: boolean
+}) {
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <div>
+          <CardTitle className="flex items-center gap-2">
+            <SlidersHorizontal className="h-4 w-4 text-[#F7B04A]" />
+            Editable Financial Assumptions
+          </CardTitle>
+          <p className="mt-0.5 text-xs text-[#9AA6D1]">
+            Fact vs Estimate tags clearly separate contract facts from working estimates
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={onReset} type="button">
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset
+          </Button>
+          <Button size="sm" onClick={onApply} disabled={loading} type="button">
+            {loading ? 'Updating...' : 'Apply'}
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {ASSUMPTION_FIELDS.map((meta) => {
+          const rawVal = assumptions[meta.key]
+          const kind = assumptions.kinds?.[meta.key] ?? 'estimate'
+
+          return (
+            <div
+              key={meta.key}
+              className="rounded-xl border border-[#26305A] bg-[#0B1026]/70 p-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#E8ECFF]">{meta.label}</span>
+                <FactEstimateBadge kind={kind} />
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <Input
+                  type="number"
+                  step={meta.step}
+                  value={rawVal}
+                  onChange={(e) => {
+                    const num = Number(e.target.value)
+                    onChange({
+                      ...assumptions,
+                      [meta.key]: Number.isNaN(num) ? 0 : num,
+                    })
+                  }}
+                  className="tabular-nums"
+                />
+                <span className="shrink-0 text-xs text-[#9AA6D1]">{meta.unit}</span>
+              </div>
+            </div>
+          )
+        })}
+      </CardContent>
+    </Card>
+  )
+}

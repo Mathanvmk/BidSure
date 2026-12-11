@@ -1,0 +1,5 @@
+id,project_id,project_name,bill_number,amount,retention_pct,raised_date,due_date,paid_date,status
+ra-1,proj-1,NH-48 Highway Widening (Pkg III),RA-11,6000000,5.0,2026-12-01,2026-12-16,,Pending
+ra-2,proj-2,Jaipur Municipal Ring Road,RA-08,4500000,5.0,2026-12-06,2026-12-21,,Pending
+ra-3,proj-3,Bhiwadi Industrial Logistics Park,RA-04,3500000,5.0,2026-12-10,2026-12-25,,Pending
+ra-4,proj-2,Jaipur Municipal Ring Road,RA-05,4200000,5.0,2026-10-04,2026-11-03,,Overdue
