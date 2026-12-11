@@ -1,4 +1,3 @@
-@'
 # Frontend / Node
 frontend/node_modules/
 frontend/dist/
@@ -13,7 +12,11 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+v/
+CACHEDIR.TAG
+backend/*.db
+backend/*.sqlite3
 
-# Local / Uploads
+# Build artifacts & Local / Uploads
+*.tsbuildinfo
 uploads/
-'@ | Out-File -FilePath .gitignore -Encoding utf8
