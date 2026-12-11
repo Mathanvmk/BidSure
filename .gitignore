@@ -19,4 +19,4 @@ backend/*.sqlite3
 
 # Build artifacts & Local / Uploads
 *.tsbuildinfo
-uploads/
+uploads/backend/bidsure.db
