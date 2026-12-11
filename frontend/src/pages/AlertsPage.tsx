@@ -1,40 +1,49 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  AlertCircle,
   AlertTriangle,
-  BellRing,
+  CheckCircle2,
   Clock,
   Landmark,
+  RotateCcw,
   ShieldAlert,
-  CheckCircle2,
-  Database,
+  Trash2,
+  X,
 } from 'lucide-react'
-import { apiClient } from '@/api/client'
-import { AlertItem } from '@/types/bidsure'
-import { formatDateIN, formatINRCompact } from '@/lib/format'
-import { Loader } from '@/components/Loader'
+import { Link } from 'react-router-dom'
+import { apiClient, ApiError } from '@/api/client'
 import { EmptyState } from '@/components/EmptyState'
-import { Button, Card, CardContent } from '@/components/ui/primitives'
+import { Loader } from '@/components/Loader'
 import { useToast } from '@/components/Toast'
+import { Button, Card, CardContent, Dialog } from '@/components/ui/primitives'
+import { formatDateIN, formatINRCompact } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { AlertItem } from '@/types/bidsure'
 
 const SEVERITY_STYLE = {
   critical: {
-    border: 'border-[#F87171]/45',
-    bg: 'bg-[#F87171]/10',
-    badge: 'bg-[#F87171]/20 text-[#F87171] border-[#F87171]/40',
+    border: 'border-[var(--status-defer-border)]',
+    bg: 'bg-[var(--status-defer-bg)]',
+    badge:
+      'bg-[var(--status-defer-bg)] text-[var(--status-defer)] border-[var(--status-defer-border)]',
     label: 'Critical',
+    iconColor: 'text-[var(--status-defer)]',
   },
   warning: {
-    border: 'border-[#FBBF24]/45',
-    bg: 'bg-[#FBBF24]/10',
-    badge: 'bg-[#FBBF24]/20 text-[#FBBF24] border-[#FBBF24]/40',
+    border: 'border-[var(--status-reassess-border)]',
+    bg: 'bg-[var(--status-reassess-bg)]',
+    badge:
+      'bg-[var(--status-reassess-bg)] text-[var(--status-reassess)] border-[var(--status-reassess-border)]',
     label: 'Warning',
+    iconColor: 'text-[var(--status-reassess)]',
   },
   info: {
-    border: 'border-[#22D3EE]/40',
-    bg: 'bg-[#22D3EE]/10',
-    badge: 'bg-[#22D3EE]/20 text-[#22D3EE] border-[#22D3EE]/40',
+    border: 'border-[var(--border-subtle)]',
+    bg: 'bg-[var(--accent-soft)]',
+    badge: 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--border-subtle)]',
     label: 'Notice',
+    iconColor: 'text-[var(--accent)]',
   },
 }
 
@@ -64,26 +73,54 @@ function formatAlertMetric(alert: AlertItem): string {
   if (alert.category === 'unpaid_ra_bill') {
     return `${Math.round(val)} days unpaid`
   }
-  if (alert.category === 'retention_overdue') {
-    return formatINRCompact(val)
-  }
   return formatINRCompact(val)
 }
 
 export function AlertsPage() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const [showDismissed, setShowDismissed] = useState(false)
+  const [clearAllOpen, setClearAllOpen] = useState(false)
 
   const { data: alerts, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['alerts'],
-    queryFn: () => apiClient.getAlerts(),
+    queryKey: ['alerts', showDismissed],
+    queryFn: () => apiClient.getAlerts(showDismissed),
   })
 
-  const loadSampleMutation = useMutation({
-    mutationFn: () => apiClient.loadSampleData(),
+  const dismissMutation = useMutation({
+    mutationFn: (key: string) => apiClient.dismissAlert(key),
     onSuccess: async () => {
-      await queryClient.invalidateQueries()
-      toast({ type: 'success', title: 'Sample data loaded' })
+      await queryClient.invalidateQueries({ queryKey: ['alerts'] })
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      toast({ type: 'info', title: 'Alert dismissed' })
+    },
+    onError: (err: Error) => {
+      toast({ type: 'error', title: 'Could not dismiss alert', description: err.message })
+    },
+  })
+
+  const restoreMutation = useMutation({
+    mutationFn: (key: string) => apiClient.restoreAlert(key),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['alerts'] })
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      toast({ type: 'success', title: 'Alert restored' })
+    },
+    onError: (err: Error) => {
+      toast({ type: 'error', title: 'Could not restore alert', description: err.message })
+    },
+  })
+
+  const dismissAllMutation = useMutation({
+    mutationFn: () => apiClient.dismissAllAlerts(),
+    onSuccess: async (res) => {
+      setClearAllOpen(false)
+      await queryClient.invalidateQueries({ queryKey: ['alerts'] })
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      toast({ type: 'info', title: `Cleared ${res.dismissed_count} alerts` })
+    },
+    onError: (err: Error) => {
+      toast({ type: 'error', title: 'Could not clear alerts', description: err.message })
     },
   })
 
@@ -91,15 +128,18 @@ export function AlertsPage() {
     return (
       <Loader
         label="Checking risk alerts..."
-        sublabel="Scanning BG expiries, overdue RA bills, CC/OD utilization, and retention schedules"
+        sublabel="Scanning BGs, unpaid RA bills, CC/OD usage, and retention timelines"
       />
     )
   }
 
   if (isError) {
+    const isNetworkErr =
+      error instanceof TypeError || (error instanceof ApiError && error.status >= 500)
     return (
       <EmptyState
-        title="Unable to load alerts"
+        icon={<AlertCircle className="h-6 w-6 text-[var(--status-defer)]" />}
+        title={isNetworkErr ? 'Cannot reach the server' : 'Unable to load alerts'}
         description={error instanceof Error ? error.message : 'Backend error'}
         action={<Button onClick={() => refetch()}>Retry</Button>}
       />
@@ -107,110 +147,167 @@ export function AlertsPage() {
   }
 
   const list = alerts ?? []
-  const criticalCount = list.filter((a) => a.severity === 'critical').length
-  const warningCount = list.filter((a) => a.severity === 'warning').length
+  const activeCount = list.filter((a) => !a.dismissed).length
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight text-[#E8ECFF]">
-            Liquidity &amp; Compliance Alerts
+          <h1 className="font-heading text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+            Alerts
           </h1>
-          <p className="mt-1 text-sm text-[#9AA6D1]">
-            Automated early-warning flags: BG expiring &lt;30d, RA bills unpaid 60+d, CC/OD &gt;85%, and overdue retention
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
+            Actionable checks for expiring BGs, overdue receivables, and credit limits.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
-          <span className="rounded-full border border-[#F87171]/40 bg-[#F87171]/15 px-3 py-1 font-semibold text-[#F87171] tabular-nums">
-            {criticalCount} Critical
-          </span>
-          <span className="rounded-full border border-[#FBBF24]/40 bg-[#FBBF24]/15 px-3 py-1 font-semibold text-[#FBBF24] tabular-nums">
-            {warningCount} Warning
-          </span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)]">
+            <input
+              type="checkbox"
+              checked={showDismissed}
+              onChange={(e) => setShowDismissed(e.target.checked)}
+              className="h-3.5 w-3.5 accent-[var(--accent)]"
+            />
+            Show dismissed
+          </label>
+          {activeCount > 0 && (
+            <Button variant="outline" size="sm" onClick={() => setClearAllOpen(true)}>
+              <Trash2 className="h-3.5 w-3.5" />
+              Clear all
+            </Button>
+          )}
         </div>
       </div>
 
       {list.length === 0 ? (
         <EmptyState
-          icon={<CheckCircle2 className="h-6 w-6 text-[#34D399]" />}
-          title="No active risk alerts"
-          description="All bank guarantees, RA bills, CC/OD limits, and retention releases are currently within healthy thresholds."
+          icon={<CheckCircle2 className="h-6 w-6 text-[var(--status-proceed)]" />}
+          title="No active alerts"
+          description="Bank guarantees, RA bills, CC/OD limits, and retention releases are currently within thresholds."
           action={
-            <Button variant="secondary" onClick={() => loadSampleMutation.mutate()}>
-              <Database className="h-4 w-4" />
-              Load Sharma Constructions sample alerts
-            </Button>
+            <Link to="/projects">
+              <Button variant="secondary">Manage Projects &amp; Data</Button>
+            </Link>
           }
         />
       ) : (
-        <div className="grid gap-4">
+        <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]">
           {list.map((alert) => {
             const style = SEVERITY_STYLE[alert.severity] ?? SEVERITY_STYLE.warning
             const Icon = getCategoryIcon(alert.category)
+            const alertKey = alert.key || `${alert.category}:${alert.entity_id}`
 
             return (
-              <Card key={alert.id} className={cn('border', style.border)}>
-                <CardContent className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
-                  <div className="flex items-start gap-4">
-                    <div
-                      className={cn(
-                        'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border',
-                        style.border,
-                        style.bg
-                      )}
-                    >
-                      <Icon className="h-5 w-5 text-[#E8ECFF]" />
-                    </div>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={cn(
-                            'rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider',
-                            style.badge
-                          )}
-                        >
-                          {style.label}
-                        </span>
-                        <h3 className="font-heading text-base font-semibold text-[#E8ECFF]">
-                          {alert.title}
-                        </h3>
-                      </div>
-                      <p className="mt-1 text-sm text-[#9AA6D1]">{alert.description}</p>
-                      <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs">
-                        <span className="rounded-md border border-[#26305A] bg-[#0B1026] px-2.5 py-1 text-[#E8ECFF]">
-                          {alert.entity_type}: {alert.entity_id}
-                        </span>
-                        {alert.due_or_expiry_date && (
-                          <span className="text-[#22D3EE]">
-                            Date: {formatDateIN(alert.due_or_expiry_date)}
-                          </span>
+              <div
+                key={alert.id}
+                className={cn(
+                  'flex flex-col gap-4 p-4 transition-colors sm:flex-row sm:items-center sm:justify-between',
+                  alert.dismissed && 'opacity-60'
+                )}
+              >
+                <div className="flex items-start gap-3.5">
+                  <div
+                    className={cn(
+                      'mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border',
+                      style.border,
+                      style.bg
+                    )}
+                  >
+                    <Icon className={cn('h-4 w-4', style.iconColor)} />
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={cn(
+                          'rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider',
+                          style.badge
                         )}
-                      </div>
+                      >
+                        {style.label}
+                      </span>
+                      <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                        {alert.title}
+                      </h3>
                     </div>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      {alert.description}
+                    </p>
+                    {alert.recommended_action && (
+                      <p className="text-xs font-medium text-[var(--accent)]">
+                        Action: {alert.recommended_action}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-3 self-end sm:self-center">
+                  <div className="text-right tabular-nums">
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">
+                      {formatAlertMetric(alert)}
+                    </p>
+                    {alert.due_or_expiry_date && (
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        {formatDateIN(alert.due_or_expiry_date)}
+                      </p>
+                    )}
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-3 md:flex-col md:items-end">
-                    <div className="rounded-lg border border-[#26305A] bg-[#0B1026] px-3 py-1.5 text-right tabular-nums">
-                      <p className="text-[10px] uppercase tracking-wider text-[#9AA6D1]">
-                        Exposure
-                      </p>
-                      <p className="font-heading text-sm font-bold text-[#F7B04A]">
-                        {formatAlertMetric(alert)}
-                      </p>
-                    </div>
-                    <span className="inline-flex items-center gap-1 text-[11px] text-[#9AA6D1]">
-                      <BellRing className="h-3 w-3" />
-                      Active rule trigger
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
+                  {alert.dismissed ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={restoreMutation.isPending}
+                      onClick={() => restoreMutation.mutate(alertKey)}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Restore
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={dismissMutation.isPending}
+                      onClick={() => dismissMutation.mutate(alertKey)}
+                      aria-label={`Dismiss ${alert.title}`}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      Dismiss
+                    </Button>
+                  )}
+                </div>
+              </div>
             )
           })}
         </div>
       )}
+
+      <Dialog
+        open={clearAllOpen}
+        onClose={() => setClearAllOpen(false)}
+        title="Dismiss all active alerts?"
+        description="Dismissed alerts stay hidden unless the underlying issue resolves and later re-triggers."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setClearAllOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={dismissAllMutation.isPending}
+              onClick={() => dismissAllMutation.mutate()}
+            >
+              {dismissAllMutation.isPending ? 'Clearing...' : 'Clear all'}
+            </Button>
+          </>
+        }
+      >
+        <Card className="bg-[var(--bg-subtle)]">
+          <CardContent className="p-3 text-xs text-[var(--text-secondary)]">
+            You can view and restore dismissed alerts anytime using the &ldquo;Show dismissed&rdquo; toggle.
+          </CardContent>
+        </Card>
+      </Dialog>
     </div>
   )
 }

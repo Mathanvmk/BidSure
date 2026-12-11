@@ -1,4 +1,9 @@
-export type DecisionOutcome = 'PROCEED' | 'REASSESS' | 'DEFER' | 'RENEGOTIATE'
+export type DecisionOutcome =
+  | 'PROCEED'
+  | 'REASSESS'
+  | 'DEFER'
+  | 'RENEGOTIATE'
+  | 'INCOMPLETE'
 
 export type DataKind = 'fact' | 'estimate'
 export type FieldMatchStatus =
@@ -126,6 +131,7 @@ export interface TenderDocument {
 
 export interface Assumptions {
   client_payment_lag_days: number
+  overdue_collection_days?: number
   retention_release_months: number
   monthly_cost_pct: number
   bg_margin_pct: number
@@ -163,6 +169,7 @@ export interface WeeklyCashPoint {
   with_project_outflow?: number
   opening_cash?: number
   ra_receipts_total?: number
+  overdue_receipts?: number
   ra_receipts_by_project?: Record<string, number>
   retention_released?: number
   project_costs_total?: number
@@ -191,6 +198,30 @@ export interface InputsUsedSummary {
   cc_od_headroom: number
   bg_limit: number
   bg_used: number
+  bg_limit_provided?: boolean
+  effective_bg_margin_pct?: number
+  bg_margin_source?: string
+}
+
+export interface CloseGapLever {
+  id: string
+  lever: string
+  current_value: number
+  current_display: string
+  required_value: number | null
+  required_display: string
+  resulting_outcome: DecisionOutcome
+  sufficient: boolean
+  status_label: string
+  risks_that_remain: string
+  apply_changes: Record<string, unknown>
+}
+
+export interface CloseGapResult {
+  needed: boolean
+  baseline_outcome: DecisionOutcome
+  blocking_rule?: string
+  levers: CloseGapLever[]
 }
 
 export interface BeforeAfterSummary {
@@ -212,19 +243,45 @@ export interface ReasonItem {
   source_refs: string[]
 }
 
+export interface DataReadinessItem {
+  key: string
+  label: string
+  status: 'Provided' | 'Missing'
+  count: number
+  last_updated?: string | null
+  age_days?: number | null
+  is_stale: boolean
+}
+
+export interface DataReadinessSummary {
+  as_of_date: string
+  items: DataReadinessItem[]
+  missing_items: string[]
+  stale_items: string[]
+  warnings: string[]
+}
+
 export interface SimulationResult {
   outcome: DecisionOutcome
+  headline?: string
+  subheadline?: string
   rules: RuleResult[]
   weekly_series: WeeklyCashPoint[]
   before_after: BeforeAfterSummary
   reasons: ReasonItem[]
   disclaimer: string
   bg_headroom: number
+  bg_limit_provided?: boolean
+  cc_od_limit_provided?: boolean
   cc_od_headroom: number
   remaining_cc_od_buffer: number
   stress_peak_funding_gap: number
   stress_passed: boolean
+  effective_bg_margin_pct?: number
+  bg_margin_source?: string
   inputs_used?: InputsUsedSummary | null
+  close_gap?: CloseGapResult | null
+  data_readiness?: DataReadinessSummary | null
 }
 
 export interface ReverseSimulationResult {
@@ -252,9 +309,11 @@ export interface DashboardSummary {
   cc_od_limit: number
   cc_od_used: number
   cc_od_headroom: number
+  cc_od_limit_provided?: boolean
   bg_limit: number
   bg_used: number
   bg_headroom: number
+  bg_limit_provided?: boolean
   pending_receivables: number
   retention_held: number
   bg_margin_blocked: number
@@ -262,19 +321,24 @@ export interface DashboardSummary {
   projects_count: number
   projects: ProjectProfitRow[]
   alert_count: number
+  data_as_of?: string | null
+  data_readiness?: DataReadinessSummary | null
 }
 
 export interface AlertItem {
   id: string
+  key?: string
   category: AlertCategory
   severity: AlertSeverity
   title: string
   description: string
+  recommended_action?: string
   entity_type: string
   entity_id: string
   metric_value?: number | null
   threshold_value?: number | null
   due_or_expiry_date?: string | null
+  dismissed?: boolean
 }
 
 export interface CsvColumnMapping {
@@ -301,6 +365,8 @@ export interface DecisionRecord {
   id: string
   tender_id: string
   tender_title: string
+  company_name?: string
+  contract_value?: number
   outcome: DecisionOutcome
   ca_verified: boolean
   notes: string
@@ -308,4 +374,63 @@ export interface DecisionRecord {
   simulation_result: SimulationResult
   assumptions: Assumptions
   scenario: ScenarioParams
+  tender_fields?: TenderField[]
+  data_readiness?: DataReadinessSummary | null
+}
+
+export interface AuthUser {
+  id: string
+  full_name: string
+  email: string
+  contractor_id: number
+}
+
+export interface ContractorProfile {
+  id: number
+  name: string
+  gstin: string
+  city: string
+  contractor_type: string
+  business_details: Record<string, unknown>
+  onboarding_completed: boolean
+  onboarding_step: number
+}
+
+export interface AuthResponse {
+  access_token?: string
+  token_type?: string
+  user: AuthUser
+  contractor: ContractorProfile
+}
+
+export interface OnboardingVerificationItem {
+  key: string
+  label: string
+  status: 'verified' | 'needs_review' | 'missing'
+  detail: string
+}
+
+export interface OnboardingState {
+  contractor: ContractorProfile
+  counts: {
+    bank_facilities: number
+    bank_guarantees: number
+    projects: number
+    ra_bills: number
+    has_cash_balance: boolean
+  }
+  profile_complete: boolean
+  missing_critical: string[]
+  ready_to_evaluate: boolean
+  verification_items: OnboardingVerificationItem[]
+  data_readiness: DataReadinessSummary
+}
+
+export interface CompanySettings {
+  company_name: string
+  contractor_type?: string
+  gstin?: string
+  city?: string
+  email?: string
+  full_name?: string
 }

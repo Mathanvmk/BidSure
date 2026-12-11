@@ -13,12 +13,12 @@ export function BeforeAfterCard({ metrics }: { metrics: BeforeAfterSummary }) {
       dangerWhenNegative: true,
     },
     {
-      label: 'Bank Guarantee Used',
+      label: 'BG Used',
       before: metrics.bg_used_before,
       after: metrics.bg_used_after,
     },
     {
-      label: 'CC/OD Peak Utilization',
+      label: 'CC/OD Peak Used',
       before: metrics.cc_od_used_before,
       after: metrics.cc_od_used_after,
     },
@@ -33,30 +33,30 @@ export function BeforeAfterCard({ metrics }: { metrics: BeforeAfterSummary }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Before vs After Taking This Project</CardTitle>
-        <p className="text-xs text-[#9AA6D1]">
-          Balance-sheet liquidity and facility impact across the 13-week horizon
+        <CardTitle>Before vs After</CardTitle>
+        <p className="text-xs text-[var(--text-secondary)]">
+          Liquidity and facility usage over 13 weeks.
         </p>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-2.5">
         {rows.map((row) => (
           <div
             key={row.label}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#26305A] bg-[#0B1026]/70 px-4 py-3"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 px-4 py-3"
           >
-            <p className="text-xs font-medium text-[#9AA6D1]">{row.label}</p>
-            <div className="flex items-center gap-2.5 text-sm font-semibold tabular-nums">
-              <span className="text-[#9AA6D1]">
+            <p className="text-xs font-medium text-[var(--text-secondary)]">{row.label}</p>
+            <div className="flex items-center gap-2 text-sm font-semibold tabular-nums">
+              <span className="text-[var(--text-muted)]">
                 <CurrencyText value={row.before} />
               </span>
-              <ArrowRight className="h-3.5 w-3.5 text-[#F7B04A]" />
+              <ArrowRight className="h-3.5 w-3.5 text-[var(--accent)]" />
               <span
                 className={cn(
                   row.dangerWhenNegative && row.after < 0
-                    ? 'text-[#F87171]'
+                    ? 'text-[var(--status-defer)]'
                     : row.dangerWhenPositive && row.after > 0
-                      ? 'text-[#FBBF24]'
-                      : 'text-[#E8ECFF]'
+                      ? 'text-[var(--status-reassess)]'
+                      : 'text-[var(--text-primary)]'
                 )}
               >
                 <CurrencyText value={row.after} />

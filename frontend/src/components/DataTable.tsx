@@ -39,20 +39,21 @@ export function DataTable<T>({
 
   return (
     <div
+      style={{ boxShadow: 'var(--shadow-card)' }}
       className={cn(
-        'overflow-hidden rounded-xl border border-[#26305A] bg-[#121A3A]',
+        'overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]',
         className
       )}
     >
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-[#26305A] bg-[#0B1026]/70">
+            <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
               {columns.map((col) => (
                 <th
                   key={col.key}
                   className={cn(
-                    'px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#9AA6D1]',
+                    'px-4 py-3 text-xs font-semibold text-[var(--text-muted)]',
                     col.align === 'right' && 'text-right',
                     col.align === 'center' && 'text-center',
                     col.className
@@ -63,17 +64,17 @@ export function DataTable<T>({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#26305A]/70">
+          <tbody className="divide-y divide-[var(--border-subtle)]">
             {data.map((row) => (
               <tr
                 key={keyExtractor(row)}
-                className="transition-colors hover:bg-[#172149]/60"
+                className="transition-colors hover:bg-[var(--bg-hover)]/70"
               >
                 {columns.map((col) => (
                   <td
                     key={col.key}
                     className={cn(
-                      'px-4 py-3 text-sm text-[#E8ECFF] tabular-nums',
+                      'px-4 py-3 text-sm text-[var(--text-primary)] tabular-nums',
                       col.align === 'right' && 'text-right',
                       col.align === 'center' && 'text-center',
                       col.className

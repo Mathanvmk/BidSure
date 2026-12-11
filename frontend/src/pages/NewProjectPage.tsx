@@ -2,32 +2,33 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import {
-  FileText,
-  Highlighter,
-  CheckCheck,
-  ArrowRight,
-  Upload,
   AlertCircle,
   AlertTriangle,
+  ArrowRight,
+  CheckCheck,
+  FileText,
+  Highlighter,
+  Upload,
 } from 'lucide-react'
 import { apiClient, getTenderPdfUrl, USE_MOCK } from '@/api/client'
-import { TenderDocument, TenderField } from '@/types/bidsure'
-import { FileUpload } from '@/components/FileUpload'
-import { FieldRow } from '@/components/FieldRow'
-import { Loader } from '@/components/Loader'
 import { EmptyState } from '@/components/EmptyState'
+import { FieldRow } from '@/components/FieldRow'
+import { FileUpload } from '@/components/FileUpload'
+import { Loader } from '@/components/Loader'
 import { useToast } from '@/components/Toast'
 import { Button, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/primitives'
+import { cn } from '@/lib/utils'
 import {
   applyCandidateValue,
   applyFieldEdit,
   evaluateAnalyzeGating,
+  KEY_FIELD_NAMES,
   normalizeServerStatus,
   sanitizeFieldsForAnalyze,
   toggleFieldVerified,
   verifyAutoMatchedOnly,
 } from '@/lib/verification'
-import { cn } from '@/lib/utils'
+import { TenderDocument, TenderField } from '@/types/bidsure'
 
 function findQuoteRange(text: string, quote: string): { start: number; end: number } | null {
   const q = quote.trim()
@@ -36,7 +37,6 @@ function findQuoteRange(text: string, quote: string): { start: number; end: numb
   if (directIdx !== -1) {
     return { start: directIdx, end: directIdx + q.length }
   }
-  // Whitespace-tolerant regex fallback
   const tokens = q.split(/\s+/).filter(Boolean).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   if (tokens.length === 0) return null
   const regex = new RegExp(tokens.join('\\s+'), 'i')
@@ -63,12 +63,46 @@ function renderHighlightedText(
       {before}
       <mark
         ref={markRef}
-        className="rounded bg-[#F7B04A]/35 px-1 py-0.5 text-[#E8ECFF] ring-1 ring-[#F7B04A]"
+        className="rounded bg-[var(--status-reassess-bg)] px-1 py-0.5 text-[var(--text-primary)] ring-1 ring-[var(--status-reassess)]"
       >
         {match}
       </mark>
       {after}
     </>
+  )
+}
+
+function GuidedStepBar({ current }: { current: 1 | 3 | 5 }) {
+  const steps = [
+    { n: 1, label: 'Upload PDF' },
+    { n: 2, label: 'Extract Terms' },
+    { n: 3, label: 'Verify Key Fields' },
+    { n: 4, label: 'Analyze Impact' },
+    { n: 5, label: 'Decision' },
+  ]
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      {steps.map((s) => {
+        const done = s.n < current
+        const active = s.n === current
+        return (
+          <span
+            key={s.n}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium',
+              active
+                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                : done
+                ? 'border-[var(--status-proceed-border)] bg-[var(--status-proceed-bg)] text-[var(--status-proceed)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+            )}
+          >
+            <span>{done ? '✓' : s.n}.</span>
+            <span>{s.label}</span>
+          </span>
+        )
+      })}
+    </div>
   )
 }
 
@@ -90,9 +124,7 @@ export function VerificationWorkspace({
     }))
   )
   const [previewTab, setPreviewTab] = useState<'text' | 'pdf'>('text')
-  const [activePage, setActivePage] = useState<number>(
-    initialTender.fields[0]?.page || 1
-  )
+  const [activePage, setActivePage] = useState<number>(initialTender.fields[0]?.page || 1)
   const [focusedQuote, setFocusedQuote] = useState<string | null>(
     initialTender.fields[0]?.source_quote || null
   )
@@ -123,7 +155,7 @@ export function VerificationWorkspace({
       toast({
         type: 'success',
         title: 'Verified inputs saved',
-        description: 'Running deterministic 13-week cash-flow & BG engine...',
+        description: 'Running deterministic cash-flow & BG engine...',
       })
       onAnalyzed(updated.id)
     },
@@ -136,10 +168,7 @@ export function VerificationWorkspace({
     },
   })
 
-  const handleFieldValueChange = (
-    fieldName: string,
-    nextValue: string | number | null
-  ) => {
+  const handleFieldValueChange = (fieldName: string, nextValue: string | number | null) => {
     setFields((prev) => applyFieldEdit(prev, fieldName, nextValue))
   }
 
@@ -177,24 +206,28 @@ export function VerificationWorkspace({
     (f) => f.status === 'auto_verified' && !f.verified
   ).length
 
+  const keySet = new Set<string>(KEY_FIELD_NAMES)
+  const keyFields = fields.filter((f) => keySet.has(f.field_name))
+  const optionalFields = fields.filter((f) => !keySet.has(f.field_name))
   const pdfUrl = getTenderPdfUrl(tender.id)
 
   return (
     <div className="space-y-5">
-      {/* Extraction / Scanned PDF warning banner */}
+      <GuidedStepBar current={3} />
+
       {tender.extraction_warning && (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-xl border border-[#F87171]/45 bg-[#F87171]/10 px-4 py-3 text-sm text-[#E8ECFF]"
+          className="flex items-start gap-3 rounded-2xl border border-[var(--status-defer-border)] bg-[var(--status-defer-bg)] px-4 py-3 text-sm text-[var(--text-primary)]"
         >
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#F87171]" />
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--status-defer)]" />
           <div>
-            <p className="font-heading font-semibold text-[#F87171]">
+            <p className="font-heading font-semibold text-[var(--status-defer)]">
               {tender.is_scanned
                 ? 'Scanned PDF Detected — Manual Entry Required'
                 : 'Manual Verification Required'}
             </p>
-            <p className="mt-0.5 text-xs text-[#E8ECFF]/90">
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
               {tender.extraction_warning}
             </p>
           </div>
@@ -202,31 +235,31 @@ export function VerificationWorkspace({
       )}
 
       {/* Header bar */}
-      <div className="flex flex-col gap-4 rounded-xl border border-[#26305A] bg-[#121A3A] p-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-card)] lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded bg-[#F7B04A]/15 px-2 py-0.5 text-[11px] font-semibold text-[#F7B04A] border border-[#F7B04A]/30">
-              Human Verification Gate
+            <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
+              Verify Terms
             </span>
             <span
               data-testid="key-progress-chip"
               className={cn(
                 'rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums',
                 gating.canAnalyze
-                  ? 'border-[#34D399]/40 bg-[#34D399]/15 text-[#34D399]'
-                  : 'border-[#FBBF24]/40 bg-[#FBBF24]/15 text-[#FBBF24]'
+                  ? 'border-[var(--status-proceed-border)] bg-[var(--status-proceed-bg)] text-[var(--status-proceed)]'
+                  : 'border-[var(--status-reassess-border)] bg-[var(--status-reassess-bg)] text-[var(--status-reassess)]'
               )}
             >
               {gating.verifiedKeyCount} of {gating.totalKeyCount} key fields verified
             </span>
-            <span className="text-xs text-[#9AA6D1]">{tender.filename}</span>
+            <span className="text-xs text-[var(--text-muted)]">{tender.filename}</span>
           </div>
-          <h1 className="mt-1 font-heading text-xl font-bold text-[#E8ECFF]">
+          <h1 className="mt-1.5 font-heading text-xl font-semibold text-[var(--text-primary)]">
             {tender.title || 'Verify Extracted Tender Terms'}
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Button variant="outline" size="sm" onClick={onUploadDifferent}>
             <Upload className="h-3.5 w-3.5" />
             Upload Different PDF
@@ -237,7 +270,7 @@ export function VerificationWorkspace({
             disabled={autoMatchedCount === 0}
             onClick={() => setFields((prev) => verifyAutoMatchedOnly(prev))}
           >
-            <CheckCheck className="h-4 w-4 text-[#34D399]" />
+            <CheckCheck className="h-4 w-4 text-[var(--status-proceed)]" />
             Verify all auto-matched fields
           </Button>
           <Button
@@ -254,10 +287,10 @@ export function VerificationWorkspace({
       {!gating.canAnalyze && (
         <div
           data-testid="analyze-gating-checklist"
-          className="rounded-xl border border-[#FBBF24]/40 bg-[#FBBF24]/10 px-4 py-3 text-xs text-[#FBBF24]"
+          className="rounded-2xl border border-[var(--status-reassess-border)] bg-[var(--status-reassess-bg)] px-4 py-3 text-xs text-[var(--status-reassess)]"
         >
           <p className="font-semibold">
-            Analyze locked — resolve {gating.issues.length} item(s) below (click an item to jump to field):
+            Resolve {gating.issues.length} item(s) to enable Analyze (click to jump):
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             {gating.issues.map((issue) => (
@@ -265,7 +298,7 @@ export function VerificationWorkspace({
                 key={issue.field_name}
                 type="button"
                 onClick={() => handleFocusFieldInput(issue.field_name)}
-                className="rounded-lg border border-[#FBBF24]/40 bg-[#0B1026]/80 px-2.5 py-1 text-left text-xs font-medium text-[#E8ECFF] hover:border-[#F7B04A] hover:text-[#F7B04A] cursor-pointer"
+                className="cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-left text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]"
               >
                 {issue.message}
               </button>
@@ -276,30 +309,30 @@ export function VerificationWorkspace({
 
       {/* Split Verification Screen */}
       <div className="grid gap-5 xl:grid-cols-[1fr_1.15fr]">
-        <Card className="flex h-[720px] flex-col overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26305A] px-4 py-3">
+        <Card className="flex h-[700px] flex-col overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setPreviewTab('text')}
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer',
+                  'inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold',
                   previewTab === 'text'
-                    ? 'bg-[#F7B04A] text-[#0B1026]'
-                    : 'bg-[#0B1026] text-[#9AA6D1] hover:text-[#E8ECFF]'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 )}
               >
                 <Highlighter className="h-3.5 w-3.5" />
-                Highlighted Page Text
+                Highlighted Text
               </button>
               <button
                 type="button"
                 onClick={() => setPreviewTab('pdf')}
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer',
+                  'inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold',
                   previewTab === 'pdf'
-                    ? 'bg-[#F7B04A] text-[#0B1026]'
-                    : 'bg-[#0B1026] text-[#9AA6D1] hover:text-[#E8ECFF]'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 )}
               >
                 <FileText className="h-3.5 w-3.5" />
@@ -315,10 +348,10 @@ export function VerificationWorkspace({
                     type="button"
                     onClick={() => setActivePage(p.page)}
                     className={cn(
-                      'rounded-md px-2.5 py-1 text-xs font-medium tabular-nums cursor-pointer',
+                      'cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium tabular-nums',
                       activePage === p.page
-                        ? 'bg-[#22D3EE]/20 text-[#22D3EE] border border-[#22D3EE]/40'
-                        : 'bg-[#0B1026] text-[#9AA6D1] hover:text-[#E8ECFF]'
+                        ? 'border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     )}
                   >
                     P{p.page}
@@ -328,68 +361,90 @@ export function VerificationWorkspace({
             )}
           </div>
 
-          <div className="flex-1 overflow-hidden bg-[#0B1026]/80">
+          <div className="flex-1 overflow-hidden bg-[var(--bg-subtle)]">
             {previewTab === 'pdf' ? (
               USE_MOCK || !pdfUrl ? (
                 <div className="flex h-full flex-col items-center justify-center p-8 text-center">
-                  <FileText className="h-10 w-10 text-[#9AA6D1]" />
-                  <p className="mt-3 text-sm font-medium text-[#E8ECFF]">
-                    Live PDF iframe preview requires the FastAPI backend
-                  </p>
-                  <p className="mt-1 text-xs text-[#9AA6D1]">
-                    Switch to Highlighted Page Text to inspect extracted clauses.
+                  <FileText className="h-10 w-10 text-[var(--text-muted)]" />
+                  <p className="mt-3 text-sm font-medium text-[var(--text-primary)]">
+                    Live PDF preview requires the backend server
                   </p>
                 </div>
               ) : (
-                <iframe
-                  title="Tender PDF Preview"
-                  src={pdfUrl}
-                  className="h-full w-full border-0"
-                />
+                <iframe title="Tender PDF Preview" src={pdfUrl} className="h-full w-full border-0" />
               )
             ) : currentPageText.trim() ? (
               <div className="h-full overflow-y-auto p-5">
-                <div className="mb-3 flex items-center justify-between text-xs text-[#9AA6D1]">
+                <div className="mb-3 flex items-center justify-between text-xs text-[var(--text-muted)]">
                   <span>
                     Page {activePage} of {tender.page_count}
                   </span>
                   {focusedQuote && (
-                    <span className="text-[#F7B04A]">Highlighting quote match</span>
+                    <span className="text-[var(--accent)]">Source quote highlighted</span>
                   )}
                 </div>
-                <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-[#E8ECFF]/90">
+                <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-[var(--text-primary)]">
                   {renderHighlightedText(currentPageText, focusedQuote, markRef)}
                 </pre>
               </div>
             ) : (
               <div className="flex h-full flex-col items-center justify-center p-8 text-center">
-                <AlertTriangle className="h-10 w-10 text-[#FBBF24]" />
-                <p className="mt-3 text-sm font-medium text-[#E8ECFF]">
+                <AlertTriangle className="h-10 w-10 text-[var(--status-reassess)]" />
+                <p className="mt-3 text-sm font-medium text-[var(--text-primary)]">
                   No extractable text found on this page
                 </p>
-                <p className="mt-1 text-xs text-[#9AA6D1]">
-                  Switch to PDF Preview to read the scanned document visually and enter key fields manually on the right.
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                  Switch to PDF Preview to read visually and enter key fields on the right.
                 </p>
               </div>
             )}
           </div>
         </Card>
 
-        <div className="h-[720px] space-y-3 overflow-y-auto pr-1">
-          {fields.map((field) => (
-            <FieldRow
-              key={field.field_name}
-              field={field}
-              isHighlighted={focusedFieldName === field.field_name}
-              inputRef={(el) => {
-                inputRefs.current[field.field_name] = el
-              }}
-              onChangeValue={handleFieldValueChange}
-              onToggleVerify={handleToggleVerify}
-              onUseCandidate={handleUseCandidate}
-              onFocusQuote={handleFocusQuote}
-            />
-          ))}
+        <div className="h-[700px] space-y-4 overflow-y-auto pr-1">
+          <div className="space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Key Fields (Required for Analysis)
+            </p>
+            {keyFields.map((field) => (
+              <FieldRow
+                key={field.field_name}
+                field={field}
+                isHighlighted={focusedFieldName === field.field_name}
+                inputRef={(el) => {
+                  inputRefs.current[field.field_name] = el
+                }}
+                onChangeValue={handleFieldValueChange}
+                onToggleVerify={handleToggleVerify}
+                onUseCandidate={handleUseCandidate}
+                onFocusQuote={handleFocusQuote}
+              />
+            ))}
+          </div>
+
+          {optionalFields.length > 0 && (
+            <details open className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5">
+              <summary className="cursor-pointer select-none text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                Additional Contract Terms ({optionalFields.length})
+              </summary>
+              <div className="mt-3 space-y-3">
+                {optionalFields.map((field) => (
+                  <FieldRow
+                    key={field.field_name}
+                    field={field}
+                    isHighlighted={focusedFieldName === field.field_name}
+                    inputRef={(el) => {
+                      inputRefs.current[field.field_name] = el
+                    }}
+                    onChangeValue={handleFieldValueChange}
+                    onToggleVerify={handleToggleVerify}
+                    onUseCandidate={handleUseCandidate}
+                    onFocusQuote={handleFocusQuote}
+                  />
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       </div>
     </div>
@@ -441,7 +496,7 @@ export function NewProjectPage() {
     return (
       <Loader
         label="Reading document..."
-        sublabel="Extracting LOA contract clauses, verifying source quotes with rapidfuzz, and flagging fields for human review"
+        sublabel="Extracting tender clauses and matching source quotes"
       />
     )
   }
@@ -453,7 +508,7 @@ export function NewProjectPage() {
   if (tenderId && tenderQuery.isError && !activeTender) {
     return (
       <EmptyState
-        icon={<AlertCircle className="h-6 w-6 text-[#F87171]" />}
+        icon={<AlertCircle className="h-6 w-6 text-[var(--status-defer)]" />}
         title="Tender not found"
         description="Upload a Tender or LOA PDF below to start verification."
         action={
@@ -473,27 +528,28 @@ export function NewProjectPage() {
   if (!activeTender) {
     return (
       <div className="mx-auto max-w-3xl space-y-6">
+        <GuidedStepBar current={1} />
         <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight text-[#E8ECFF]">
-            Evaluate New Project Tender / LOA
+          <h1 className="font-heading text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+            Evaluate New Project
           </h1>
-          <p className="mt-1 text-sm text-[#9AA6D1]">
-            Upload your Letter of Acceptance (LOA) or tender PDF. Every extracted figure is paired with its exact source quote and page number for human verification.
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
+            Check whether you can take on this project. Upload the LOA or tender PDF to extract terms for review.
           </p>
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Upload Tender or LOA PDF</CardTitle>
-            <p className="text-xs text-[#9AA6D1]">
-              Supports multi-page text PDFs (try <code className="text-[#F7B04A]">sample/LOA_New_Project_20Cr.pdf</code>)
+            <CardTitle>Upload Tender / LOA PDF</CardTitle>
+            <p className="text-xs text-[var(--text-muted)]">
+              Every extracted number stays linked to its page and source quote until you confirm it.
             </p>
           </CardHeader>
           <CardContent>
             <FileUpload
               accept={{ 'application/pdf': ['.pdf'] }}
-              title="Drop LOA / Tender PDF here or click to browse"
-              subtitle="Only PDF files · Verified quote-to-field matching"
+              title="Drop LOA or Tender PDF here"
+              subtitle="Supports text PDFs and scanned notices"
               onFileSelected={(file) => uploadMutation.mutate(file)}
             />
           </CardContent>

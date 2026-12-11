@@ -1,40 +1,121 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ToastProvider } from '@/components/Toast'
 import { AppLayout } from '@/components/AppLayout'
-import { DashboardPage } from '@/pages/DashboardPage'
-import { ProjectsDataPage } from '@/pages/ProjectsDataPage'
-import { NewProjectPage } from '@/pages/NewProjectPage'
-import { ResultsPage } from '@/pages/ResultsPage'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { ToastProvider } from '@/components/Toast'
+import { AuthProvider, ProtectedRoute } from '@/lib/auth'
 import { AlertsPage } from '@/pages/AlertsPage'
+import { DashboardPage } from '@/pages/DashboardPage'
+import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
+import { LoginPage } from '@/pages/LoginPage'
+import { NewProjectPage } from '@/pages/NewProjectPage'
+import { OnboardingPage } from '@/pages/OnboardingPage'
+import { ProjectsDataPage } from '@/pages/ProjectsDataPage'
+import { ResultsPage } from '@/pages/ResultsPage'
+import { SavedDecisionsPage } from '@/pages/SavedDecisionsPage'
+import { SettingsPage } from '@/pages/SettingsPage'
+import { SignupPage } from '@/pages/SignupPage'
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      staleTime: 15_000,
       refetchOnWindowFocus: false,
-      retry: 1,
     },
   },
 })
 
+function ProtectedLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <ProtectedRoute>
+      <AppLayout>{children}</AppLayout>
+    </ProtectedRoute>
+  )
+}
+
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <BrowserRouter>
-          <AppLayout>
-            <Routes>
-              <Route path="/" element={<DashboardPage />} />
-              <Route path="/projects" element={<ProjectsDataPage />} />
-              <Route path="/new-project" element={<NewProjectPage />} />
-              <Route path="/results" element={<ResultsPage />} />
-              <Route path="/alerts" element={<AlertsPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </AppLayout>
-        </BrowserRouter>
-      </ToastProvider>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <AuthProvider>
+            <BrowserRouter>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/signup" element={<SignupPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+
+                <Route
+                  path="/onboarding"
+                  element={
+                    <ProtectedLayout>
+                      <OnboardingPage />
+                    </ProtectedLayout>
+                  }
+                />
+                <Route
+                  path="/"
+                  element={
+                    <ProtectedLayout>
+                      <DashboardPage />
+                    </ProtectedLayout>
+                  }
+                />
+                <Route
+                  path="/projects"
+                  element={
+                    <ProtectedLayout>
+                      <ProjectsDataPage />
+                    </ProtectedLayout>
+                  }
+                />
+                <Route
+                  path="/new-project"
+                  element={
+                    <ProtectedLayout>
+                      <NewProjectPage />
+                    </ProtectedLayout>
+                  }
+                />
+                <Route
+                  path="/results"
+                  element={
+                    <ProtectedLayout>
+                      <ResultsPage />
+                    </ProtectedLayout>
+                  }
+                />
+                <Route
+                  path="/decisions"
+                  element={
+                    <ProtectedLayout>
+                      <SavedDecisionsPage />
+                    </ProtectedLayout>
+                  }
+                />
+                <Route
+                  path="/alerts"
+                  element={
+                    <ProtectedLayout>
+                      <AlertsPage />
+                    </ProtectedLayout>
+                  }
+                />
+                <Route
+                  path="/settings"
+                  element={
+                    <ProtectedLayout>
+                      <SettingsPage />
+                    </ProtectedLayout>
+                  }
+                />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </BrowserRouter>
+          </AuthProvider>
+        </ToastProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   )
 }
 

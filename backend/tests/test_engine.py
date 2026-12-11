@@ -457,7 +457,7 @@ def test_sharma_constructions_demo_story_and_fix_its():
     assert baseline.outcome == "REASSESS"
     assert 14_500_000.0 <= baseline.before_after.peak_funding_gap <= 17_500_000.0
     assert baseline.bg_headroom == pytest.approx(4_000_000.0, abs=0.01)
-    assert baseline.cc_od_headroom == pytest.approx(18_000_000.0, abs=0.01)
+    assert baseline.cc_od_headroom == pytest.approx(20_700_000.0, abs=0.01)
 
     fix_res = run_fix_it(
         projects=bundle["projects"],
@@ -571,9 +571,9 @@ def test_weekly_breakdown_accounting_identity_and_inputs_used():
     assert res.inputs_used is not None
     assert res.inputs_used.ongoing_projects_count == 3
     assert res.inputs_used.total_projects_count == 5
-    assert res.inputs_used.ra_bills_included_count == 3
+    assert res.inputs_used.ra_bills_included_count == 4
     assert res.inputs_used.total_ra_bills_count == 4
-    assert res.inputs_used.included_ra_bill_numbers == ["RA-11", "RA-08", "RA-04"]
+    assert res.inputs_used.included_ra_bill_numbers == ["RA-11", "RA-08", "RA-04", "RA-05"]
     assert res.inputs_used.bgs_included_count == 3
     assert res.inputs_used.total_bgs_count == 3
     assert res.inputs_used.opening_cash == pytest.approx(11_000_000.0, abs=0.01)
@@ -585,6 +585,7 @@ def test_weekly_breakdown_accounting_identity_and_inputs_used():
         recomputed = (
             pt.opening_cash
             + pt.ra_receipts_total
+            + pt.overdue_receipts
             + pt.retention_released
             + pt.new_project_inflows
             - pt.project_costs_total
@@ -714,3 +715,251 @@ def test_retention_released_within_13_week_horizon():
     )
     assert res.weekly_series[4].retention_released == pytest.approx(2_500_000.0, abs=0.01)
     assert sum(w.retention_released for w in res.weekly_series) == pytest.approx(2_500_000.0, abs=0.01)
+
+
+def test_overdue_receivables_included_and_delay_shifts_without_extra_inflow():
+    """Overdue unpaid RA bills land at overdue_collection_days (default 21d) and delay_days shifts them later."""
+    bundle = get_sample_bundle(as_of=AS_OF)
+    fields = get_cached_sample_tender_fields(verified=True)
+
+    res0 = run_simulation(
+        projects=bundle["projects"],
+        ra_bills=bundle["ra_bills"],
+        bank_facilities=bundle["bank_facilities"],
+        bank_guarantees=bundle["bank_guarantees"],
+        tender_fields=fields,
+        assumptions=Assumptions(overdue_collection_days=21),
+        scenario=ScenarioParams(delay_days=0, as_of_date=AS_OF),
+    )
+    # ra-4 (₹42L, 5% retention -> ₹39.9L net) lands at day 21 -> Week 4 (index 3)
+    assert res0.inputs_used.ra_bills_included_count == 4
+    assert res0.weekly_series[3].overdue_receipts == pytest.approx(3_990_000.0, abs=0.01)
+    total_overdue_0 = sum(w.overdue_receipts for w in res0.weekly_series)
+    assert total_overdue_0 == pytest.approx(3_990_000.0, abs=0.01)
+
+    # With 20d delay -> 21 + 20 = 41d -> Week 6 (index 5), same total
+    res20 = run_simulation(
+        projects=bundle["projects"],
+        ra_bills=bundle["ra_bills"],
+        bank_facilities=bundle["bank_facilities"],
+        bank_guarantees=bundle["bank_guarantees"],
+        tender_fields=fields,
+        assumptions=Assumptions(overdue_collection_days=21),
+        scenario=ScenarioParams(delay_days=20, as_of_date=AS_OF),
+    )
+    assert res20.weekly_series[3].overdue_receipts == 0.0
+    assert res20.weekly_series[5].overdue_receipts == pytest.approx(3_990_000.0, abs=0.01)
+    assert sum(w.overdue_receipts for w in res20.weekly_series) <= total_overdue_0 + 0.01
+
+    # With 75d delay -> 21 + 75 = 96d >= 91d horizon -> 0 overdue inflow in 13 weeks
+    res75 = run_simulation(
+        projects=bundle["projects"],
+        ra_bills=bundle["ra_bills"],
+        bank_facilities=bundle["bank_facilities"],
+        bank_guarantees=bundle["bank_guarantees"],
+        tender_fields=fields,
+        assumptions=Assumptions(overdue_collection_days=21),
+        scenario=ScenarioParams(delay_days=75, as_of_date=AS_OF),
+    )
+    assert sum(w.overdue_receipts for w in res75.weekly_series) == 0.0
+
+
+def test_bg_margin_weighted_avg_and_estimate_default_tag():
+    """bg_margin_pct defaults to 'estimate', and uses weighted average from BG register when present."""
+    from app.config import DEFAULT_ASSUMPTIONS
+
+    assert DEFAULT_ASSUMPTIONS["kinds"]["bg_margin_pct"] == "estimate"
+
+    bundle = get_sample_bundle(as_of=AS_OF)
+    # Give BGs 10% (₹1 Cr) and 30% (₹1 Cr) -> weighted avg = 20%; try 15% (₹1 Cr) & 25% (₹3 Cr) -> 22.5%
+    bgs = [
+        BankGuaranteeOut(
+            id="bg-w1",
+            project_id="proj-1",
+            project_name="Proj 1",
+            bg_number="BG-1",
+            bank_name="SBI",
+            amount=10_000_000.0,
+            margin_pct=15.0,
+            margin_amount=1_500_000.0,
+            issue_date=AS_OF - timedelta(days=90),
+            expiry_date=AS_OF + timedelta(days=120),
+            status="Active",
+        ),
+        BankGuaranteeOut(
+            id="bg-w2",
+            project_id="proj-2",
+            project_name="Proj 2",
+            bg_number="BG-2",
+            bank_name="SBI",
+            amount=30_000_000.0,
+            margin_pct=25.0,
+            margin_amount=7_500_000.0,
+            issue_date=AS_OF - timedelta(days=90),
+            expiry_date=AS_OF + timedelta(days=120),
+            status="Active",
+        ),
+    ]
+    res = run_simulation(
+        projects=bundle["projects"],
+        ra_bills=bundle["ra_bills"],
+        bank_facilities=bundle["bank_facilities"],
+        bank_guarantees=bgs,
+        tender_fields=_make_tender(contract_value=100_000_000.0, pbg_pct=10.0),
+        assumptions=Assumptions(),
+        scenario=ScenarioParams(as_of_date=AS_OF),
+    )
+    assert res.effective_bg_margin_pct == pytest.approx(22.5, abs=0.01)
+    assert res.bg_margin_source == "from uploaded BG register"
+    assert res.inputs_used.effective_bg_margin_pct == pytest.approx(22.5, abs=0.01)
+    assert res.inputs_used.bg_margin_source == "from uploaded BG register"
+    assert "22.5%" in res.reasons[3].summary
+
+
+def test_close_gap_search_on_reassess_and_proceed():
+    """Verify deterministic close-gap search returns exact engine-verified levers and skips when PROCEED."""
+    from app.engine.financial_engine import compute_close_gap
+
+    bundle = get_sample_bundle(as_of=AS_OF)
+    fields = get_cached_sample_tender_fields(verified=True)
+
+    # 1. Baseline REASSESS produces close_gap levers
+    res = run_simulation(
+        projects=bundle["projects"],
+        ra_bills=bundle["ra_bills"],
+        bank_facilities=bundle["bank_facilities"],
+        bank_guarantees=bundle["bank_guarantees"],
+        tender_fields=fields,
+        assumptions=Assumptions(),
+        scenario=ScenarioParams(as_of_date=AS_OF),
+    )
+    assert res.outcome == "REASSESS"
+    assert res.close_gap is not None
+    assert res.close_gap.needed is True
+    by_id = {l.id: l for l in res.close_gap.levers}
+    assert "mobilisation_advance_pct" in by_id
+    assert "payment_terms_days" in by_id
+    assert "additional_cc_od_limit" in by_id
+    assert "additional_bg_limit" in by_id
+
+    # Hand-checked: 5.5% mob advance or ~45d payment terms or +₹2L CC/OD limit flips to PROCEED
+    mob_lever = by_id["mobilisation_advance_pct"]
+    assert mob_lever.sufficient is True
+    assert mob_lever.status_label == "sufficient on its own"
+    assert 5.0 < mob_lever.required_value <= 6.0
+    assert "60-day delay stress:" in mob_lever.risks_that_remain
+
+    terms_lever = by_id["payment_terms_days"]
+    assert terms_lever.sufficient is True
+    assert 30 <= terms_lever.required_value < 60
+
+    cc_lever = by_id["additional_cc_od_limit"]
+    assert cc_lever.sufficient is True
+    assert cc_lever.required_value >= 100_000.0
+    # Re-running with that exact CC/OD addition produces PROCEED, while ₹1L less does not
+    from app.engine.financial_engine import with_facility_additions
+    assert (
+        run_simulation(
+            projects=bundle["projects"],
+            ra_bills=bundle["ra_bills"],
+            bank_facilities=with_facility_additions(bundle["bank_facilities"], cc_lever.required_value, 0.0),
+            bank_guarantees=bundle["bank_guarantees"],
+            tender_fields=fields,
+            assumptions=Assumptions(),
+            scenario=ScenarioParams(as_of_date=AS_OF),
+            include_close_gap=False,
+        ).outcome
+        == "PROCEED"
+    )
+    assert (
+        run_simulation(
+            projects=bundle["projects"],
+            ra_bills=bundle["ra_bills"],
+            bank_facilities=with_facility_additions(bundle["bank_facilities"], max(0.0, cc_lever.required_value - 100_000.0), 0.0),
+            bank_guarantees=bundle["bank_guarantees"],
+            tender_fields=fields,
+            assumptions=Assumptions(),
+            scenario=ScenarioParams(as_of_date=AS_OF),
+            include_close_gap=False,
+        ).outcome
+        != "PROCEED"
+    )
+
+    # 2. When outcome is PROCEED, close_gap is not needed
+    proceed_fields = _make_tender(contract_value=50_000_000.0, pbg_pct=5.0, payment_terms_days=30, mobilisation_advance_pct=10.0)
+    cg_proceed = compute_close_gap(
+        projects=bundle["projects"],
+        ra_bills=bundle["ra_bills"],
+        bank_facilities=bundle["bank_facilities"],
+        bank_guarantees=bundle["bank_guarantees"],
+        tender_fields=proceed_fields,
+        assumptions=Assumptions(),
+        scenario=ScenarioParams(as_of_date=AS_OF),
+    )
+    assert cg_proceed.needed is False
+    assert cg_proceed.levers == []
+
+
+def test_close_gap_bg_shortfall_and_combined_option():
+    """When BG limit binds, additional BG limit is sufficient on its own and combined option is returned if needed."""
+    bundle = get_sample_bundle(as_of=AS_OF)
+    # Tight BG limit: 50L headroom vs 2.0 Cr PBG needed -> shortfall 1.5 Cr
+    tight_facs = [f.model_copy() for f in bundle["bank_facilities"]]
+    tight_facs[2].limit_amount = 31_000_000.0  # used = 26M, headroom = 5M, new PBG = 20M -> shortfall 15M
+    fields = get_cached_sample_tender_fields(verified=True)
+    res = run_simulation(
+        projects=bundle["projects"],
+        ra_bills=bundle["ra_bills"],
+        bank_facilities=tight_facs,
+        bank_guarantees=bundle["bank_guarantees"],
+        tender_fields=fields,
+        assumptions=Assumptions(),
+        scenario=ScenarioParams(as_of_date=AS_OF),
+    )
+    assert res.outcome in {"RENEGOTIATE", "DEFER"}
+    assert res.close_gap is not None
+    by_id = {l.id: l for l in res.close_gap.levers}
+    assert by_id["additional_bg_limit"].required_value == pytest.approx(15_000_000.0, abs=100_000.0)
+    assert by_id["mobilisation_advance_pct"].sufficient is False
+    assert by_id["mobilisation_advance_pct"].status_label == "does not address the BG shortfall"
+    assert res.close_gap.levers[0].id == "additional_bg_limit"
+    assert "Bank Guarantee Headroom Check" in res.close_gap.blocking_rule
+    assert "combined_advance_and_terms" in by_id
+
+
+def test_missing_bg_limit_not_treated_as_zero_and_defer_headline():
+    """Missing BG facility limit must not trigger a confident DEFER from 0; negative BG headroom names BG rule."""
+    bundle = get_sample_bundle(as_of=AS_OF)
+    fields = get_cached_sample_tender_fields(verified=True)
+
+    # 1. No BG facility record (only CC/OD facilities) even though BGs exist
+    no_bg_facs = [f for f in bundle["bank_facilities"] if f.facility_type != "BG"]
+    res_missing = run_simulation(
+        projects=bundle["projects"],
+        ra_bills=bundle["ra_bills"],
+        bank_facilities=no_bg_facs,
+        bank_guarantees=bundle["bank_guarantees"],
+        tender_fields=fields,
+        assumptions=Assumptions(),
+        scenario=ScenarioParams(as_of_date=AS_OF),
+    )
+    assert res_missing.bg_limit_provided is False
+    assert res_missing.outcome != "DEFER"
+    assert res_missing.headline == "Assessment incomplete: BG limit missing"
+
+    # 2. BG facility present, peak gap within CC/OD headroom, but BG headroom is negative and 5% PBG also negative -> DEFER naming BG
+    bg_defer_facs = [f.model_copy() for f in bundle["bank_facilities"]]
+    bg_defer_facs[2].limit_amount = 28_000_000.0  # used=26M, headroom=2M; even 5% PBG (10M) exceeds 2M -> DEFER
+    small_gap_fields = _make_tender(contract_value=200_000_000.0, pbg_pct=10.0, payment_terms_days=30, mobilisation_advance_pct=10.0)
+    res_bg_defer = run_simulation(
+        projects=bundle["projects"],
+        ra_bills=bundle["ra_bills"],
+        bank_facilities=bg_defer_facs,
+        bank_guarantees=bundle["bank_guarantees"],
+        tender_fields=small_gap_fields,
+        assumptions=Assumptions(),
+        scenario=ScenarioParams(as_of_date=AS_OF),
+    )
+    assert res_bg_defer.outcome == "DEFER"
+    assert res_bg_defer.headline.startswith("Defer: BG headroom is negative by")
+    assert "Funding Gap Exceeds Bank Limits" not in res_bg_defer.headline

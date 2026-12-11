@@ -28,96 +28,99 @@ export function CashFlowChart({
     data[0]
   )
   const ccOdLine = data[0]?.cc_od_limit_line ?? -ccOdHeadroom
+  const lowNearRight = lowestPoint.week >= 10
 
   return (
     <Card>
       <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <CardTitle>13-Week Cumulative Cash Flow Forecast</CardTitle>
-          <p className="mt-0.5 text-xs text-[#9AA6D1]">
-            Baseline ongoing projects vs. with new tender, plotted against unused CC/OD limit
+          <CardTitle>13-Week Cash Position</CardTitle>
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            See how your cash position changes over the next 13 weeks.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-xs">
-          <span className="flex items-center gap-1.5 text-[#9AA6D1]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#22D3EE]" />
-            Baseline
+          <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
+            <span className="h-2.5 w-2.5 rounded-full bg-[var(--chart-baseline)]" />
+            Current portfolio
           </span>
-          <span className="flex items-center gap-1.5 text-[#E8ECFF]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#F7B04A]" />
-            With New Project
+          <span className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+            <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)]" />
+            With new project
           </span>
-          <span className="flex items-center gap-1.5 text-[#F87171]">
-            <span className="h-0.5 w-4 bg-[#F87171]" />
-            CC/OD Limit ({formatINRCompact(ccOdLine)})
+          <span className="flex items-center gap-1.5 text-[var(--status-defer)]">
+            <span className="h-0.5 w-4 bg-[var(--status-defer)]" />
+            CC/OD floor ({formatINRCompact(ccOdLine)})
           </span>
         </div>
       </CardHeader>
       <CardContent>
         <div className="h-72 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={data} margin={{ top: 16, right: 18, left: 6, bottom: 4 }}>
+            <ComposedChart data={data} margin={{ top: 24, right: 32, left: 8, bottom: 10 }}>
               <defs>
                 <linearGradient id="withProjectFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#F7B04A" stopOpacity={0.22} />
-                  <stop offset="95%" stopColor="#F7B04A" stopOpacity={0.0} />
+                  <stop offset="5%" stopColor="var(--accent)" stopOpacity={0.18} />
+                  <stop offset="95%" stopColor="var(--accent)" stopOpacity={0.0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid stroke="#26305A" strokeDasharray="3 3" vertical={false} />
+              <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
               <XAxis
                 dataKey="label"
-                stroke="#9AA6D1"
-                tick={{ fill: '#9AA6D1', fontSize: 12 }}
-                axisLine={{ stroke: '#26305A' }}
+                stroke="var(--text-muted)"
+                tick={{ fill: 'var(--text-muted)', fontSize: 12 }}
+                axisLine={{ stroke: 'var(--border-subtle)' }}
               />
               <YAxis
-                stroke="#9AA6D1"
-                tick={{ fill: '#9AA6D1', fontSize: 11 }}
+                stroke="var(--text-muted)"
+                tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
                 tickFormatter={(v: number) => formatINRCompact(v)}
-                axisLine={{ stroke: '#26305A' }}
-                width={74}
+                axisLine={{ stroke: 'var(--border-subtle)' }}
+                width={76}
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#0B1026',
-                  borderColor: '#26305A',
-                  borderRadius: '10px',
-                  color: '#E8ECFF',
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  borderRadius: '12px',
+                  color: 'var(--text-primary)',
                   fontSize: '12px',
+                  boxShadow: 'var(--shadow-card)',
                 }}
                 formatter={(value: number, name: string) => [
                   formatINRCompact(value),
                   name === 'baseline_cash'
-                    ? 'Baseline Cash'
+                    ? 'Current portfolio'
                     : name === 'with_project_cash'
-                      ? 'With New Project'
+                      ? 'With new project'
                       : name,
                 ]}
               />
-              <ReferenceLine y={0} stroke="#9AA6D1" strokeOpacity={0.45} />
+              <ReferenceLine y={0} stroke="var(--text-muted)" strokeOpacity={0.35} />
               <ReferenceLine
                 y={ccOdLine}
-                stroke="#F87171"
+                stroke="var(--status-defer)"
                 strokeDasharray="6 4"
                 strokeWidth={1.75}
                 label={{
                   value: `CC/OD Floor (${formatINRCompact(ccOdLine)})`,
-                  fill: '#F87171',
+                  fill: 'var(--status-defer)',
                   fontSize: 11,
-                  position: 'insideBottomRight',
+                  position: 'insideBottomLeft',
+                  dy: -4,
                 }}
               />
               <Area
                 type="monotone"
                 dataKey="with_project_cash"
-                stroke="#F7B04A"
+                stroke="var(--accent)"
                 strokeWidth={2.5}
                 fill="url(#withProjectFill)"
               />
               <Line
                 type="monotone"
                 dataKey="baseline_cash"
-                stroke="#22D3EE"
+                stroke="var(--chart-baseline)"
                 strokeWidth={2}
                 strokeDasharray="4 3"
                 dot={false}
@@ -125,15 +128,18 @@ export function CashFlowChart({
               <ReferenceDot
                 x={lowestPoint.label}
                 y={lowestPoint.with_project_cash}
-                r={6}
-                fill="#F87171"
-                stroke="#0B1026"
+                r={5.5}
+                fill="var(--status-defer)"
+                stroke="var(--bg-surface)"
                 strokeWidth={2}
                 label={{
                   value: `Low: ${formatINRCompact(lowestPoint.with_project_cash)} (${lowestPoint.label})`,
-                  position: 'top',
-                  fill: '#FBBF24',
+                  position: lowNearRight ? 'top' : 'top',
+                  dx: lowNearRight ? -38 : 0,
+                  dy: -6,
+                  fill: 'var(--status-reassess)',
                   fontSize: 11,
+                  fontWeight: 600,
                 }}
               />
             </ComposedChart>

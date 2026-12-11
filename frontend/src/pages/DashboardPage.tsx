@@ -1,37 +1,43 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Wallet,
-  Landmark,
-  Shield,
-  ReceiptIndianRupee,
-  Lock,
-  Sparkles,
-  ArrowRight,
-  Database,
   AlertCircle,
+  AlertTriangle,
+  ArrowRight,
+  Bell,
+  CheckCircle2,
+  Clock,
+  FileCheck2,
+  FileSpreadsheet,
+  FileText,
+  Info,
+  Landmark,
+  Lock,
+  Plus,
+  ReceiptIndianRupee,
+  Shield,
+  Wallet,
 } from 'lucide-react'
 import {
-  ResponsiveContainer,
-  BarChart,
   Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
 } from 'recharts'
-import { apiClient } from '@/api/client'
-import { CsvMappingResponse, ProjectProfitRow } from '@/types/bidsure'
-import { formatINRCompact, formatPercent } from '@/lib/format'
-import { KpiCard } from '@/components/KpiCard'
+import { apiClient, ApiError } from '@/api/client'
 import { CurrencyText } from '@/components/CurrencyText'
-import { DataTable, type ColumnDef } from '@/components/DataTable'
-import { FileUpload } from '@/components/FileUpload'
 import { CsvMappingDialog } from '@/components/CsvMappingDialog'
-import { Loader } from '@/components/Loader'
+import { DataTable, type ColumnDef } from '@/components/DataTable'
 import { EmptyState } from '@/components/EmptyState'
+import { FileUpload } from '@/components/FileUpload'
+import { KpiCard } from '@/components/KpiCard'
+import { Loader } from '@/components/Loader'
+import { StatusBadge } from '@/components/StatusBadge'
 import { useToast } from '@/components/Toast'
 import {
   Button,
@@ -41,6 +47,8 @@ import {
   CardTitle,
   ProgressBar,
 } from '@/components/ui/primitives'
+import { formatDateIN, formatINRCompact, formatPercent } from '@/lib/format'
+import { CsvMappingResponse, ProjectProfitRow } from '@/types/bidsure'
 
 export function DashboardPage() {
   const navigate = useNavigate()
@@ -49,6 +57,7 @@ export function DashboardPage() {
 
   const [mappingPreview, setMappingPreview] = useState<CsvMappingResponse | null>(null)
   const [uploadLoading, setUploadLoading] = useState(false)
+  const [showQuickUpload, setShowQuickUpload] = useState(false)
 
   const {
     data: summary,
@@ -61,23 +70,14 @@ export function DashboardPage() {
     queryFn: () => apiClient.getDashboard(),
   })
 
-  const loadSampleMutation = useMutation({
-    mutationFn: () => apiClient.loadSampleData(),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries()
-      toast({
-        type: 'success',
-        title: 'Sharma Constructions sample data loaded',
-        description: '5 projects, RA bills, SBI/HDFC CC/OD, and BG facilities are ready.',
-      })
-    },
-    onError: (err: Error) => {
-      toast({
-        type: 'error',
-        title: 'Failed to load sample data',
-        description: err.message,
-      })
-    },
+  const decisionsQuery = useQuery({
+    queryKey: ['decisions'],
+    queryFn: () => apiClient.listDecisions(),
+  })
+
+  const alertsQuery = useQuery({
+    queryKey: ['alerts', false],
+    queryFn: () => apiClient.getAlerts(false),
   })
 
   const confirmCsvMutation = useMutation({
@@ -115,7 +115,7 @@ export function DashboardPage() {
         toast({
           type: 'success',
           title: 'Tender PDF extracted',
-          description: 'Review extracted terms before running simulation.',
+          description: 'Review and verify extracted clauses before running analysis.',
         })
         navigate(`/new-project?tenderId=${encodeURIComponent(tender.id)}`)
       } else {
@@ -139,8 +139,8 @@ export function DashboardPage() {
       header: 'Project',
       render: (p) => (
         <div>
-          <p className="font-medium text-[#E8ECFF]">{p.name}</p>
-          <p className="text-xs text-[#9AA6D1]">{p.client_name}</p>
+          <p className="font-medium text-[var(--text-primary)]">{p.name}</p>
+          <p className="text-xs text-[var(--text-muted)]">{p.client_name}</p>
         </div>
       ),
     },
@@ -161,17 +161,17 @@ export function DashboardPage() {
       header: 'Profit',
       align: 'right',
       render: (p) => (
-        <span className="font-semibold text-[#34D399]">
+        <span className="font-semibold text-[var(--status-proceed)]">
           <CurrencyText value={p.profit} />
         </span>
       ),
     },
     {
       key: 'profit_pct',
-      header: 'Profit %',
+      header: 'Margin',
       align: 'right',
       render: (p) => (
-        <span className="rounded-md bg-[#34D399]/10 px-2 py-0.5 text-xs font-semibold text-[#34D399]">
+        <span className="rounded-full bg-[var(--status-proceed-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-proceed)]">
           {formatPercent(p.profit_pct)}
         </span>
       ),
@@ -181,39 +181,44 @@ export function DashboardPage() {
   if (isLoading) {
     return (
       <Loader
-        label="Loading contractor dashboard..."
-        sublabel="Fetching cash position, bank facilities, and active projects"
+        label="Loading your financial position..."
+        sublabel="Fetching cash balances, bank limits, and active projects"
       />
     )
   }
 
   if (isError) {
+    const isNetworkErr =
+      error instanceof TypeError || (error instanceof ApiError && error.status >= 500)
     return (
       <EmptyState
-        icon={<AlertCircle className="h-6 w-6 text-[#F87171]" />}
-        title="Unable to load dashboard"
+        icon={<AlertCircle className="h-6 w-6 text-[var(--status-defer)]" />}
+        title={isNetworkErr ? 'Cannot reach the server' : 'Unable to load overview'}
         description={
           error instanceof Error
             ? error.message
-            : 'Check that the FastAPI server is running on port 8000.'
+            : 'Check that the BidSure backend server is running and try again.'
         }
         action={
-          <div className="flex gap-3">
-            <Button variant="secondary" onClick={() => refetch()}>
-              Retry
-            </Button>
-            <Button onClick={() => loadSampleMutation.mutate()}>
-              Load sample data
-            </Button>
-          </div>
+          <Button variant="primary" onClick={() => refetch()}>
+            Retry
+          </Button>
         }
       />
     )
   }
 
   const hasData = Boolean(
-    summary && (summary.projects_count > 0 || summary.projects.length > 0 || summary.cc_od_limit > 0)
+    summary &&
+      (summary.projects_count > 0 ||
+        summary.projects.length > 0 ||
+        summary.cc_od_limit > 0 ||
+        summary.bg_limit > 0 ||
+        summary.cash_in_hand > 0)
   )
+
+  const ccOdMissing = summary?.cc_od_limit_provided === false
+  const bgMissing = summary?.bg_limit_provided === false
   const ccOdPct =
     summary && summary.cc_od_limit > 0
       ? Math.round((summary.cc_od_used / summary.cc_od_limit) * 100)
@@ -229,232 +234,416 @@ export function DashboardPage() {
     profit: p.profit,
   }))
 
+  const recentDecisions = (decisionsQuery.data ?? []).slice(0, 3)
+  const topAlerts = (alertsQuery.data ?? []).slice(0, 3)
+
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight text-[#E8ECFF]">
-            Liquidity &amp; Guarantee Overview
+          <h1 className="font-heading text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
+            Your Financial Position
           </h1>
-          <p className="mt-1 text-sm text-[#9AA6D1]">
-            Real-time working capital, locked retention, and bank limit headroom before bidding
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
+            Available cash, bank capacity, and commitments at a glance.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            variant="secondary"
-            onClick={() => loadSampleMutation.mutate()}
-            disabled={loadSampleMutation.isPending}
-          >
-            <Database className="h-4 w-4 text-[#22D3EE]" />
-            {loadSampleMutation.isPending ? 'Loading...' : 'Load sample data'}
-          </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {hasData && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowQuickUpload((v) => !v)}
+            >
+              {showQuickUpload ? 'Hide Upload' : 'Import / Upload'}
+            </Button>
+          )}
           <Button onClick={() => navigate('/new-project')}>
-            <Sparkles className="h-4 w-4" />
-            Evaluate a new project
+            Evaluate New Project
             <ArrowRight className="h-4 w-4" />
           </Button>
         </div>
       </div>
 
-      {/* Upload / Quick Onboard Card */}
-      <Card>
-        <CardContent className="grid gap-5 p-5 lg:grid-cols-[1.5fr_1fr] lg:items-center">
-          <div>
-            <h2 className="font-heading text-base font-semibold text-[#E8ECFF]">
-              Upload Contractor Data or New Tender LOA
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-[#9AA6D1]">
-              Drop a <strong className="text-[#E8ECFF]">Tender / LOA PDF</strong> to jump straight into
-              clause extraction &amp; cash-flow decision analysis, or drop a{' '}
-              <strong className="text-[#E8ECFF]">CSV / Excel</strong> sheet to import ongoing projects.
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2 text-xs text-[#9AA6D1]">
-              <span className="rounded-md border border-[#26305A] bg-[#0B1026] px-2.5 py-1">
-                PDF → LOA Verification
-              </span>
-              <span className="rounded-md border border-[#26305A] bg-[#0B1026] px-2.5 py-1">
-                CSV / XLSX → Fuzzy Column Mapper
-              </span>
+      {/* Collapsible Quick Upload Card when data exists */}
+      {hasData && showQuickUpload && (
+        <Card>
+          <CardContent className="grid gap-5 p-5 lg:grid-cols-[1.4fr_1fr] lg:items-center">
+            <div>
+              <h2 className="font-heading text-base font-semibold text-[var(--text-primary)]">
+                Quick Upload — Tender PDF or Portfolio Sheet
+              </h2>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">
+                Drop an LOA/Tender PDF to extract terms, or a CSV/Excel file to import projects.
+              </p>
             </div>
-          </div>
-
-          <FileUpload
-            compact
-            loading={uploadLoading}
-            loadingLabel="Reading uploaded document..."
-            title="Drop CSV, Excel, or Tender PDF"
-            subtitle="Max 25 MB · Instant preview"
-            onFileSelected={handleFileUpload}
-          />
-        </CardContent>
-      </Card>
+            <FileUpload
+              compact
+              loading={uploadLoading}
+              loadingLabel="Reading uploaded file..."
+              title="Drop CSV, Excel, or Tender PDF"
+              subtitle="Instant preview"
+              onFileSelected={handleFileUpload}
+            />
+          </CardContent>
+        </Card>
+      )}
 
       {!hasData ? (
-        <EmptyState
-          title="No contractor baseline loaded yet"
-          description="Load the Sharma Constructions demo dataset or import your CSV/Excel sheets to view cash, CC/OD, BG headroom, and project profitability."
-          action={
-            <Button onClick={() => loadSampleMutation.mutate()}>
-              <Database className="h-4 w-4" />
-              Load sample data
-            </Button>
-          }
-        />
+        <div className="space-y-5">
+          <Card data-testid="first-run-checklist" className="p-2">
+            <CardContent className="flex flex-col items-start justify-between gap-6 p-6 md:flex-row md:items-center">
+              <div className="max-w-xl space-y-2">
+                <span className="inline-flex items-center rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-medium text-[var(--accent)]">
+                  Getting Started
+                </span>
+                <h2 className="font-heading text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+                  Let&apos;s build your financial picture.
+                </h2>
+                <p className="text-sm text-[var(--text-muted)]">
+                  Add your bank limits, cash balance, and ongoing work so BidSure can calculate real capacity before you accept a project.
+                </p>
+                <div className="flex flex-wrap gap-2.5 pt-3">
+                  <Button onClick={() => navigate('/projects?tab=bank')}>
+                    <Plus className="h-4 w-4" />
+                    Enter details manually
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => navigate('/projects')}
+                  >
+                    <FileSpreadsheet className="h-4 w-4" />
+                    Import financial data
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => navigate('/new-project')}
+                  >
+                    <FileText className="h-4 w-4" />
+                    Upload documents
+                  </Button>
+                </div>
+              </div>
+
+              <div className="w-full max-w-sm rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
+                <p className="text-xs font-semibold text-[var(--text-primary)]">
+                  Guided setup
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                  Need a step-by-step walkthrough for bank limits, receivables, and projects?
+                </p>
+                <Link to="/onboarding" className="mt-3 inline-flex">
+                  <Button variant="secondary" size="sm">
+                    Open setup wizard
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+
+          <FileUpload
+            loading={uploadLoading}
+            loadingLabel="Reading uploaded file..."
+            title="Drop a Tender PDF, CSV, or Excel sheet here"
+            subtitle="Supports .pdf, .csv, and .xlsx"
+            onFileSelected={handleFileUpload}
+          />
+        </div>
       ) : (
         <>
-          {/* 4 KPI Cards */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {/* Data freshness label */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Liquidity &amp; Limits
+            </span>
+            <span
+              data-testid="data-as-of-label"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs text-[var(--text-secondary)]"
+            >
+              <Clock className="h-3.5 w-3.5 text-[var(--accent)]" />
+              Data as of {summary?.data_as_of || summary?.data_readiness?.as_of_date || 'today'}
+            </span>
+          </div>
+
+          {/* 5 Horizontal KPI Cards */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <KpiCard
-              title="Cash in Hand"
+              title="Available Cash"
               value={<CurrencyText value={summary?.cash_in_hand} />}
-              subtitle="Liquid bank balance across active accounts"
+              subtitle="Usable liquid bank balance"
               icon={<Wallet className="h-5 w-5" />}
-              accentColor="text-[#34D399]"
+              accentColor="text-[var(--status-proceed)]"
             />
+
             <KpiCard
-              title="CC / OD Facility"
+              title="Locked Cash"
+              value={<CurrencyText value={summary?.locked_cash_total} />}
+              subtitle="Cash reserved for obligations"
+              icon={<Lock className="h-5 w-5" />}
+              accentColor="text-[var(--status-reassess)]"
+            />
+
+            <KpiCard
+              title="CC / OD Headroom"
               value={
-                <span>
-                  <CurrencyText value={summary?.cc_od_used} />{' '}
-                  <span className="text-sm font-normal text-[#9AA6D1]">
-                    / <CurrencyText value={summary?.cc_od_limit} />
+                ccOdMissing ? (
+                  <span className="text-base font-semibold text-[var(--status-reassess)]">
+                    Not provided
                   </span>
-                </span>
+                ) : (
+                  <CurrencyText value={summary?.cc_od_headroom} />
+                )
               }
-              subtitle={`${ccOdPct}% utilized`}
+              subtitle={
+                ccOdMissing
+                  ? 'Add CC/OD limit in Projects & Data'
+                  : `Unused CC/OD limit (${ccOdPct}% used)`
+              }
               icon={<Landmark className="h-5 w-5" />}
-              progress={{
-                value: summary?.cc_od_used ?? 0,
-                max: summary?.cc_od_limit ?? 1,
-              }}
-              progressColor={ccOdPct > 85 ? 'bg-[#F87171]' : 'bg-[#22D3EE]'}
-            />
-            <KpiCard
-              title="Bank Guarantee (BG)"
-              value={
-                <span>
-                  <CurrencyText value={summary?.bg_used} />{' '}
-                  <span className="text-sm font-normal text-[#9AA6D1]">
-                    / <CurrencyText value={summary?.bg_limit} />
-                  </span>
-                </span>
+              progress={
+                ccOdMissing
+                  ? undefined
+                  : {
+                      value: summary?.cc_od_used ?? 0,
+                      max: Math.max(1, summary?.cc_od_limit ?? 1),
+                    }
               }
-              subtitle={`${bgPct}% utilized`}
-              icon={<Shield className="h-5 w-5" />}
-              progress={{
-                value: summary?.bg_used ?? 0,
-                max: summary?.bg_limit ?? 1,
-              }}
-              progressColor="bg-[#A78BFA]"
+              progressColor={
+                ccOdPct > 85 ? 'bg-[var(--status-defer)]' : 'bg-[var(--accent)]'
+              }
             />
+
+            <KpiCard
+              title="BG Headroom"
+              value={
+                bgMissing ? (
+                  <span className="text-base font-semibold text-[var(--status-reassess)]">
+                    BG limit not provided
+                  </span>
+                ) : (
+                  <CurrencyText value={summary?.bg_headroom} />
+                )
+              }
+              subtitle={
+                bgMissing
+                  ? `Active BGs: ${formatINRCompact(summary?.bg_used ?? 0)}`
+                  : `${bgPct}% of ${formatINRCompact(summary?.bg_limit ?? 0)} used`
+              }
+              icon={<Shield className="h-5 w-5" />}
+              progress={
+                bgMissing
+                  ? undefined
+                  : {
+                      value: summary?.bg_used ?? 0,
+                      max: Math.max(1, summary?.bg_limit ?? 1),
+                    }
+              }
+              progressColor="bg-[var(--status-renegotiate)]"
+            />
+
             <KpiCard
               title="Pending Receivables"
               value={<CurrencyText value={summary?.pending_receivables} />}
-              subtitle="Certified & uncollected RA bills (net of retention)"
+              subtitle="Uncollected RA bills"
               icon={<ReceiptIndianRupee className="h-5 w-5" />}
-              accentColor="text-[#F7B04A]"
+              accentColor="text-[var(--accent)]"
             />
           </div>
 
-          {/* Locked Cash & Bank Headroom */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
+          {/* Restricted Cash & Financial Readiness */}
+          <div className="grid gap-4 lg:grid-cols-12">
+            {/* Financial Readiness */}
+            {summary?.data_readiness && (
+              <Card data-testid="data-readiness-card" className="lg:col-span-7">
+                <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
+                  <div>
+                    <CardTitle className="text-base">Financial Readiness</CardTitle>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                      Status across your 5 core financial inputs
+                    </p>
+                  </div>
+                  {summary.data_readiness.warnings.length > 0 && (
+                    <span className="rounded-full border border-[var(--status-reassess-border)] bg-[var(--status-reassess-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--status-reassess)]">
+                      {summary.data_readiness.warnings.length} notice(s)
+                    </span>
+                  )}
+                </CardHeader>
+                <CardContent className="grid gap-2.5 sm:grid-cols-2">
+                  {summary.data_readiness.items.map((item) => (
+                    <div
+                      key={item.key}
+                      className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-[var(--text-primary)]">
+                          {item.label}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                          {item.status === 'Provided'
+                            ? `Updated ${item.last_updated || summary.data_readiness?.as_of_date}`
+                            : 'Missing'}
+                        </p>
+                      </div>
+                      {item.status === 'Provided' ? (
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--status-proceed)]" />
+                      ) : (
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--status-reassess)]" />
+                      )}
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Locked Cash Breakdown */}
+            <Card className="lg:col-span-5">
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
-                  <CardTitle className="flex items-center gap-2">
-                    <Lock className="h-4 w-4 text-[#FBBF24]" />
-                    Locked Cash
+                  <CardTitle className="flex items-center gap-1.5 text-base">
+                    Locked Cash Breakdown
+                    <span
+                      className="group relative inline-flex cursor-help items-center"
+                      tabIndex={0}
+                      aria-label="Locked cash explanation"
+                    >
+                      <Info className="h-4 w-4 text-[var(--text-muted)] hover:text-[var(--accent)]" />
+                      <span className="pointer-events-none absolute right-0 top-6 z-30 hidden w-64 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs font-normal leading-relaxed text-[var(--text-secondary)] shadow-lg group-hover:block group-focus:block">
+                        Retention withheld by clients and FD margins pledged on active BGs are reserved for obligations and excluded from liquid cash.
+                      </span>
+                    </span>
                   </CardTitle>
-                  <p className="mt-0.5 text-xs text-[#9AA6D1]">
-                    Capital immobilized in client retention and bank guarantee FD margins
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                    Cash reserved for other obligations
                   </p>
                 </div>
-                <div className="text-right">
-                  <p className="text-[11px] uppercase tracking-wider text-[#9AA6D1]">
-                    Total Locked
-                  </p>
-                  <p className="font-heading text-xl font-bold text-[#FBBF24] tabular-nums">
-                    <CurrencyText value={summary?.locked_cash_total} />
-                  </p>
-                </div>
+                <span className="font-heading text-lg font-semibold text-[var(--status-reassess)] tabular-nums">
+                  <CurrencyText value={summary?.locked_cash_total} />
+                </span>
               </CardHeader>
               <CardContent className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-[#26305A] bg-[#0B1026]/70 p-4">
-                  <p className="text-xs text-[#9AA6D1]">Retention Held by Clients</p>
-                  <p className="mt-1 font-heading text-lg font-bold text-[#E8ECFF] tabular-nums">
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5">
+                  <p className="text-xs text-[var(--text-muted)]">Retention Held</p>
+                  <p className="mt-1 font-heading text-base font-semibold text-[var(--text-primary)] tabular-nums">
                     <CurrencyText value={summary?.retention_held} />
                   </p>
-                  <p className="mt-1 text-[11px] text-[#9AA6D1]">
-                    Released post DLP completion
-                  </p>
                 </div>
-                <div className="rounded-xl border border-[#26305A] bg-[#0B1026]/70 p-4">
-                  <p className="text-xs text-[#9AA6D1]">BG Margin Blocked (FD)</p>
-                  <p className="mt-1 font-heading text-lg font-bold text-[#E8ECFF] tabular-nums">
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5">
+                  <p className="text-xs text-[var(--text-muted)]">BG FD Margin</p>
+                  <p className="mt-1 font-heading text-base font-semibold text-[var(--text-primary)] tabular-nums">
                     <CurrencyText value={summary?.bg_margin_blocked} />
                   </p>
-                  <p className="mt-1 text-[11px] text-[#9AA6D1]">
-                    Cash collateral on active BGs
-                  </p>
                 </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Available Bank Headroom</CardTitle>
-                <p className="mt-0.5 text-xs text-[#9AA6D1]">
-                  Unused borrowing and guarantee capacity available for new bids
-                </p>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2 rounded-xl border border-[#26305A] bg-[#0B1026]/70 p-3.5">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium text-[#E8ECFF]">Unused CC / OD Limit</span>
-                    <span className="font-heading font-bold text-[#22D3EE] tabular-nums">
-                      <CurrencyText value={summary?.cc_od_headroom} />
-                    </span>
-                  </div>
+                <div className="sm:col-span-2">
                   <ProgressBar
                     value={summary?.cc_od_headroom ?? 0}
-                    max={summary?.cc_od_limit ?? 1}
-                    colorClass="bg-[#22D3EE]"
+                    max={Math.max(1, summary?.cc_od_limit ?? 1)}
+                    colorClass="bg-[var(--accent)]"
                   />
-                  <div className="flex justify-between text-[11px] text-[#9AA6D1] tabular-nums">
-                    <span>Used: <CurrencyText value={summary?.cc_od_used} /></span>
+                  <div className="mt-1.5 flex justify-between text-[11px] text-[var(--text-muted)] tabular-nums">
+                    <span>CC/OD Used: <CurrencyText value={summary?.cc_od_used} /></span>
                     <span>Limit: <CurrencyText value={summary?.cc_od_limit} /></span>
-                  </div>
-                </div>
-
-                <div className="space-y-2 rounded-xl border border-[#26305A] bg-[#0B1026]/70 p-3.5">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium text-[#E8ECFF]">Unused BG Limit</span>
-                    <span className="font-heading font-bold text-[#A78BFA] tabular-nums">
-                      <CurrencyText value={summary?.bg_headroom} />
-                    </span>
-                  </div>
-                  <ProgressBar
-                    value={summary?.bg_headroom ?? 0}
-                    max={summary?.bg_limit ?? 1}
-                    colorClass="bg-[#A78BFA]"
-                  />
-                  <div className="flex justify-between text-[11px] text-[#9AA6D1] tabular-nums">
-                    <span>Used: <CurrencyText value={summary?.bg_used} /></span>
-                    <span>Limit: <CurrencyText value={summary?.bg_limit} /></span>
                   </div>
                 </div>
               </CardContent>
             </Card>
           </div>
 
-          {/* Projects Table & Profit Trend Chart */}
+          {/* Recent Decisions & Important Alerts */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <FileCheck2 className="h-4 w-4 text-[var(--accent)]" />
+                  Recent Decisions
+                </CardTitle>
+                <Link
+                  to="/decisions"
+                  className="text-xs font-medium text-[var(--accent)] hover:underline"
+                >
+                  View all →
+                </Link>
+              </CardHeader>
+              <CardContent>
+                {recentDecisions.length === 0 ? (
+                  <p className="py-4 text-xs text-[var(--text-muted)]">
+                    No saved decisions yet. Evaluate a new tender to create your first decision snapshot.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--border-subtle)]">
+                    {recentDecisions.map((d) => (
+                      <Link
+                        key={d.id}
+                        to={`/decisions?id=${encodeURIComponent(d.id)}`}
+                        className="flex items-center justify-between gap-3 py-2.5 transition-colors hover:bg-[var(--bg-hover)]"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-[var(--text-primary)]">
+                            {d.tender_title || 'Tender Evaluation'}
+                          </p>
+                          <p className="text-xs text-[var(--text-muted)]">
+                            {formatDateIN(d.saved_at.slice(0, 10))}
+                          </p>
+                        </div>
+                        <StatusBadge status={d.outcome} />
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Bell className="h-4 w-4 text-[var(--status-reassess)]" />
+                  Important Alerts
+                </CardTitle>
+                <Link
+                  to="/alerts"
+                  className="text-xs font-medium text-[var(--accent)] hover:underline"
+                >
+                  View all ({summary?.alert_count ?? topAlerts.length}) →
+                </Link>
+              </CardHeader>
+              <CardContent>
+                {topAlerts.length === 0 ? (
+                  <p className="py-4 text-xs text-[var(--text-muted)]">
+                    No active risk alerts. Facilities, receivables, and BGs are within thresholds.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--border-subtle)]">
+                    {topAlerts.map((a) => (
+                      <div
+                        key={a.id}
+                        className="flex items-center justify-between gap-3 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-[var(--text-primary)]">
+                            {a.title}
+                          </p>
+                          <p className="truncate text-xs text-[var(--text-muted)]">
+                            {a.recommended_action || a.description}
+                          </p>
+                        </div>
+                        <StatusBadge
+                          status={a.severity === 'critical' ? 'Critical' : 'Needs review'}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Active Projects & Profit Trend */}
           <div className="grid gap-4 xl:grid-cols-[1.3fr_1fr]">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="font-heading text-base font-semibold text-[#E8ECFF]">
+                <h2 className="font-heading text-base font-semibold text-[var(--text-primary)]">
                   Active &amp; Previous Projects
                 </h2>
                 <Button
@@ -462,68 +651,79 @@ export function DashboardPage() {
                   size="sm"
                   onClick={() => navigate('/projects')}
                 >
-                  Manage all data →
+                  Manage data →
                 </Button>
               </div>
               <DataTable
                 data={summary?.projects ?? []}
                 columns={projectColumns}
                 keyExtractor={(p) => p.id}
+                emptyTitle="No projects added yet."
               />
             </div>
 
             <Card>
               <CardHeader>
-                <CardTitle>Profit &amp; Cost Trend</CardTitle>
-                <p className="text-xs text-[#9AA6D1]">
-                  Estimated cost vs net margin across contractor portfolio
+                <CardTitle>Profit &amp; Cost Overview</CardTitle>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Contract cost vs margin across recorded projects
                 </p>
               </CardHeader>
               <CardContent>
-                <div className="h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={chartData}
-                      margin={{ top: 10, right: 10, left: 4, bottom: 0 }}
-                    >
-                      <CartesianGrid stroke="#26305A" strokeDasharray="3 3" vertical={false} />
-                      <XAxis
-                        dataKey="name"
-                        stroke="#9AA6D1"
-                        tick={{ fill: '#9AA6D1', fontSize: 11 }}
-                      />
-                      <YAxis
-                        stroke="#9AA6D1"
-                        tick={{ fill: '#9AA6D1', fontSize: 11 }}
-                        tickFormatter={(v: number) => formatINRCompact(v)}
-                        width={68}
-                      />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: '#0B1026',
-                          borderColor: '#26305A',
-                          borderRadius: '10px',
-                          color: '#E8ECFF',
-                          fontSize: '12px',
-                        }}
-                        formatter={(val: number) => formatINRCompact(val)}
-                      />
-                      <Legend wrapperStyle={{ fontSize: '12px', color: '#9AA6D1' }} />
-                      <Bar
-                        dataKey="total_cost"
-                        name="Cost"
-                        fill="#22D3EE"
-                        radius={[4, 4, 0, 0]}
-                      />
-                      <Bar
-                        dataKey="profit"
-                        name="Profit"
-                        fill="#34D399"
-                        radius={[4, 4, 0, 0]}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+                {chartData.length === 0 ? (
+                  <p className="py-12 text-center text-xs text-[var(--text-muted)]">
+                    Add projects to visualize margin history.
+                  </p>
+                ) : (
+                  <div className="h-64 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={chartData}
+                        margin={{ top: 10, right: 10, left: 4, bottom: 0 }}
+                      >
+                        <CartesianGrid
+                          stroke="var(--chart-grid)"
+                          strokeDasharray="3 3"
+                          vertical={false}
+                        />
+                        <XAxis
+                          dataKey="name"
+                          stroke="var(--text-muted)"
+                          tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+                        />
+                        <YAxis
+                          stroke="var(--text-muted)"
+                          tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+                          tickFormatter={(v: number) => formatINRCompact(v)}
+                          width={68}
+                        />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: 'var(--bg-surface)',
+                            borderColor: 'var(--border-subtle)',
+                            borderRadius: '10px',
+                            color: 'var(--text-primary)',
+                            fontSize: '12px',
+                          }}
+                          formatter={(val: number) => formatINRCompact(val)}
+                        />
+                        <Legend wrapperStyle={{ fontSize: '12px', color: 'var(--text-muted)' }} />
+                        <Bar
+                          dataKey="total_cost"
+                          name="Cost"
+                          fill="var(--chart-project)"
+                          radius={[4, 4, 0, 0]}
+                        />
+                        <Bar
+                          dataKey="profit"
+                          name="Profit"
+                          fill="var(--status-proceed)"
+                          radius={[4, 4, 0, 0]}
+                        />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>

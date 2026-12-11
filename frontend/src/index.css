@@ -3,18 +3,110 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
+  :root,
+  html[data-theme='light'] {
+    color-scheme: light;
+    --bg-page: #f8f9fb;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f1f4f8;
+    --bg-hover: #eef2f7;
+    --text-primary: #17191f;
+    --text-secondary: #4e5663;
+    --text-muted: #777f8c;
+    --border-subtle: #e5e9f0;
+    --border-strong: #cfd6e2;
+    --accent: #3157d5;
+    --accent-hover: #2546b8;
+    --accent-soft: rgba(49, 87, 213, 0.1);
+    --accent-fg: #ffffff;
+    --status-proceed: #0f9d68;
+    --status-proceed-bg: rgba(15, 157, 104, 0.1);
+    --status-proceed-border: rgba(15, 157, 104, 0.28);
+    --status-reassess: #b86e00;
+    --status-reassess-bg: rgba(184, 110, 0, 0.1);
+    --status-reassess-border: rgba(184, 110, 0, 0.28);
+    --status-defer: #d64545;
+    --status-defer-bg: rgba(214, 69, 69, 0.1);
+    --status-defer-border: rgba(214, 69, 69, 0.28);
+    --status-renegotiate: #4f46e5;
+    --status-renegotiate-bg: rgba(79, 70, 229, 0.1);
+    --status-renegotiate-border: rgba(79, 70, 229, 0.28);
+    --status-incomplete: #64748b;
+    --status-incomplete-bg: rgba(100, 116, 139, 0.12);
+    --status-incomplete-border: rgba(100, 116, 139, 0.3);
+    --chart-grid: #e5e9f0;
+    --chart-baseline: #64748b;
+    --chart-project: #3157d5;
+    --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04), 0 6px 20px rgba(15, 23, 42, 0.03);
+  }
+
+  html[data-theme='dark'] {
     color-scheme: dark;
+    --bg-page: #0f131d;
+    --bg-surface: #161b28;
+    --bg-subtle: #1d2434;
+    --bg-hover: #232b3e;
+    --text-primary: #f1f4fa;
+    --text-secondary: #b2bccf;
+    --text-muted: #8490a6;
+    --border-subtle: #273044;
+    --border-strong: #37435e;
+    --accent: #4c73f0;
+    --accent-hover: #6285f5;
+    --accent-soft: rgba(76, 115, 240, 0.16);
+    --accent-fg: #ffffff;
+    --status-proceed: #34d399;
+    --status-proceed-bg: rgba(52, 211, 153, 0.14);
+    --status-proceed-border: rgba(52, 211, 153, 0.35);
+    --status-reassess: #fbbf24;
+    --status-reassess-bg: rgba(251, 191, 36, 0.14);
+    --status-reassess-border: rgba(251, 191, 36, 0.35);
+    --status-defer: #f87171;
+    --status-defer-bg: rgba(248, 113, 113, 0.14);
+    --status-defer-border: rgba(248, 113, 113, 0.35);
+    --status-renegotiate: #818cf8;
+    --status-renegotiate-bg: rgba(129, 140, 248, 0.14);
+    --status-renegotiate-border: rgba(129, 140, 248, 0.35);
+    --status-incomplete: #94a3b8;
+    --status-incomplete-bg: rgba(148, 163, 184, 0.14);
+    --status-incomplete-border: rgba(148, 163, 184, 0.35);
+    --chart-grid: #273044;
+    --chart-baseline: #94a3b8;
+    --chart-project: #4c73f0;
+    --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.25);
+  }
+
+  html[data-accent='emerald'] {
+    --accent: #0f9d68;
+    --accent-hover: #0b8155;
+    --accent-soft: rgba(15, 157, 104, 0.12);
+  }
+  html[data-accent='cyan'] {
+    --accent: #0891b2;
+    --accent-hover: #0e7490;
+    --accent-soft: rgba(8, 145, 178, 0.12);
+  }
+  html[data-accent='purple'] {
+    --accent: #5b4fe0;
+    --accent-hover: #493dc7;
+    --accent-soft: rgba(91, 79, 224, 0.12);
+  }
+  html[data-accent='gold'] {
+    --accent: #c87a10;
+    --accent-hover: #a8640a;
+    --accent-soft: rgba(200, 122, 16, 0.12);
   }
 
   body {
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    background-color: #0B1026;
-    color: #E8ECFF;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Poppins', system-ui, -apple-system, sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+    letter-spacing: -0.02em;
   }
 }
 
@@ -22,21 +114,41 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom dark scrollbar */
+@keyframes pageFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-page-in {
+  animation: pageFadeIn 0.22s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-page-in {
+    animation: none;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0B1026;
+  background: var(--bg-page);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #26305A;
-  border-radius: 4px;
+  background: var(--border-strong);
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #364580;
+  background: var(--text-muted);
 }

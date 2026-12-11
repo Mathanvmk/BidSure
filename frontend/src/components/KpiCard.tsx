@@ -7,9 +7,9 @@ export function KpiCard({
   value,
   subtitle,
   icon,
-  accentColor = 'text-[#E8ECFF]',
+  accentColor = 'text-[var(--text-primary)]',
   progress,
-  progressColor = 'bg-[#F7B04A]',
+  progressColor = 'bg-[var(--accent)]',
   className,
 }: {
   title: string
@@ -22,12 +22,15 @@ export function KpiCard({
   className?: string
 }) {
   return (
-    <Card className={cn('p-5 transition-colors hover:border-[#364580]', className)}>
+    <Card
+      className={cn(
+        'p-5 hover:border-[var(--border-strong)] hover:-translate-y-0.5',
+        className
+      )}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wider text-[#9AA6D1]">
-            {title}
-          </p>
+          <p className="text-xs font-medium text-[var(--text-muted)]">{title}</p>
           <div
             className={cn(
               'mt-2 font-heading text-2xl font-bold tracking-tight tabular-nums',
@@ -37,11 +40,13 @@ export function KpiCard({
             {value}
           </div>
           {subtitle && (
-            <p className="mt-1 text-xs text-[#9AA6D1] tabular-nums">{subtitle}</p>
+            <p className="mt-1 text-xs text-[var(--text-secondary)] tabular-nums">
+              {subtitle}
+            </p>
           )}
         </div>
         {icon && (
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#26305A] bg-[#0B1026] text-[#F7B04A]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-subtle)] text-[var(--accent)]">
             {icon}
           </div>
         )}
@@ -55,7 +60,9 @@ export function KpiCard({
             colorClass={progressColor}
           />
           {progress.label && (
-            <p className="text-[11px] text-[#9AA6D1] tabular-nums">{progress.label}</p>
+            <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
+              {progress.label}
+            </p>
           )}
         </div>
       )}

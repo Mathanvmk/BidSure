@@ -23,6 +23,7 @@ from app.db import reset_engine
 from app.main import create_app
 from app.schemas import TenderPageText
 from app.services import extractor
+from tests.fixtures import seed_portfolio_via_api
 
 
 @pytest.fixture()
@@ -37,6 +38,18 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     reset_engine(f"sqlite:///{db_file}")
     app = create_app()
     with TestClient(app) as c:
+        signup_res = c.post(
+            "/auth/signup",
+            json={
+                "full_name": "Demo Owner",
+                "company_name": "My Company",
+                "email": "owner@mycompany.in",
+                "password": "Password123!",
+            },
+        )
+        assert signup_res.status_code == 201
+        token = signup_res.json()["access_token"]
+        c.headers.update({"Authorization": f"Bearer {token}"})
         yield c
 
 
@@ -45,27 +58,24 @@ def test_health_endpoint(client: TestClient):
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "ok"
-    assert data["contractor"] == "Sharma Constructions"
+    assert data["contractor"] == "My Company"
 
 
 def test_sample_data_load_dashboard_and_alerts(client: TestClient):
-    load_res = client.post("/sample-data/load")
-    assert load_res.status_code == 200
-    body = load_res.json()
-    assert body["loaded"] is True
-    assert body["projects_count"] == 5
-    assert body["ra_bills_count"] == 4
-    assert body["bank_facilities_count"] == 3
-    assert body["bank_guarantees_count"] == 3
+    seeded = seed_portfolio_via_api(client)
+    assert len(seeded["projects"]) == 5
+    assert len(seeded["ra_bills"]) == 4
+    assert len(seeded["bank_facilities"]) == 3
+    assert len(seeded["bank_guarantees"]) == 3
 
     dash_res = client.get("/dashboard")
     assert dash_res.status_code == 200
     dash = dash_res.json()
-    assert dash["contractor_name"] == "Sharma Constructions"
+    assert dash["contractor_name"] == "My Company"
     assert dash["cash_in_hand"] == pytest.approx(11_000_000.0)
     assert dash["cc_od_limit"] == pytest.approx(55_000_000.0)
-    assert dash["cc_od_used"] == pytest.approx(37_000_000.0)
-    assert dash["cc_od_headroom"] == pytest.approx(18_000_000.0)
+    assert dash["cc_od_used"] == pytest.approx(34_300_000.0)
+    assert dash["cc_od_headroom"] == pytest.approx(20_700_000.0)
     assert dash["bg_limit"] == pytest.approx(50_000_000.0)
     assert dash["bg_used"] == pytest.approx(26_000_000.0)
     assert dash["bg_headroom"] == pytest.approx(24_000_000.0)
@@ -259,7 +269,7 @@ def test_csv_and_xlsx_import_with_rapidfuzz_mapping(client: TestClient):
 
 
 def test_loa_new_project_20cr_extraction_and_full_simulation_flow(client: TestClient):
-    assert client.post("/sample-data/load").status_code == 200
+    seed_portfolio_via_api(client)
 
     loa_path = REPO_DIR / "sample" / "LOA_New_Project_20Cr.pdf"
     assert loa_path.exists()
@@ -367,7 +377,7 @@ def test_loa_new_project_20cr_extraction_and_full_simulation_flow(client: TestCl
     doc = fitz.open(stream=rep_res.content, filetype="pdf")
     report_text = "\n".join(page.get_text("text") for page in doc)
     doc.close()
-    assert "Sharma Constructions" in report_text
+    assert "My Company" in report_text
     assert "REASSESS" in report_text
     assert "Decision support only. Not a credit score, lender approval or guaranteed bid recommendation." in report_text
 
@@ -510,7 +520,7 @@ def test_gemini_crosscheck_disagreement_triggers_needs_review_and_alternative(
 
 
 def test_simulate_handles_null_optional_fields(client: TestClient):
-    assert client.post("/sample-data/load").status_code == 200
+    seed_portfolio_via_api(client)
     res = client.post(
         "/simulate",
         json={
@@ -536,7 +546,9 @@ def test_simulate_handles_null_optional_fields(client: TestClient):
 
 
 def test_simulate_inputs_used_and_portfolio_mutation_sensitivity(client: TestClient):
-    assert client.post("/sample-data/load").status_code == 200
+    seeded = seed_portfolio_via_api(client)
+    ra1_id = seeded["ra_bills"][0]["id"]
+    proj3_id = seeded["projects"][2]["id"]
 
     loa_path = REPO_DIR / "sample" / "LOA_New_Project_20Cr.pdf"
     up_res = client.post(
@@ -555,13 +567,14 @@ def test_simulate_inputs_used_and_portfolio_mutation_sensitivity(client: TestCli
     assert iu1 is not None
     assert iu1["ongoing_projects_count"] == 3
     assert iu1["total_projects_count"] == 5
-    assert iu1["ra_bills_included_count"] == 3
+    assert iu1["ra_bills_included_count"] == 4
     assert iu1["bgs_included_count"] == 3
     assert len(sim1["weekly_series"]) == 13
     for wk in sim1["weekly_series"]:
         net = (
             wk["opening_cash"]
             + wk["ra_receipts_total"]
+            + wk["overdue_receipts"]
             + wk["retention_released"]
             + wk["new_project_inflows"]
             - wk["project_costs_total"]
@@ -594,9 +607,9 @@ def test_simulate_inputs_used_and_portfolio_mutation_sensitivity(client: TestCli
     assert dec["simulation_result"]["inputs_used"]["ongoing_projects_count"] == 3
 
     # 2. Updating RA bill raised_date shifts its ra_receipts_by_project week
-    ra1_orig = client.get("/ra-bills/ra-1").json()
+    ra1_orig = client.get(f"/ra-bills/{ra1_id}").json()
     new_raised = (date.fromisoformat(ra1_orig["raised_date"]) + timedelta(days=21)).isoformat()
-    assert client.put("/ra-bills/ra-1", json={"raised_date": new_raised}).status_code == 200
+    assert client.put(f"/ra-bills/{ra1_id}", json={"raised_date": new_raised}).status_code == 200
 
     sim2 = client.post(
         "/simulate",
@@ -608,7 +621,7 @@ def test_simulate_inputs_used_and_portfolio_mutation_sensitivity(client: TestCli
     assert receipt_weeks_1 != receipt_weeks_2
 
     # 3. Deleting an ongoing project updates inputs_used counts and weekly cash projection
-    assert client.delete("/projects/proj-3").status_code == 200
+    assert client.delete(f"/projects/{proj3_id}").status_code == 200
     sim3 = client.post(
         "/simulate",
         json={"tender_id": tender_id, "scenario": {"delay_days": 0, "cost_overrun_pct": 0.0}},
@@ -619,4 +632,319 @@ def test_simulate_inputs_used_and_portfolio_mutation_sensitivity(client: TestCli
     assert "Bhiwadi Industrial Logistics Park" not in iu3["ongoing_project_names"]
     assert "Bhiwadi Industrial Logistics Park" not in sim3["weekly_series"][0]["project_costs_by_project"]
     assert sim3["weekly_series"][12]["with_project_cash"] != sim2["weekly_series"][12]["with_project_cash"]
+
+
+def test_crosscheck_pbg_10_pct_and_loa_fields():
+    """cross_check_extract must extract 10% PBG (never 1%), contract_value, payment_terms_days, and duration_months."""
+    pages_snippet = [
+        TenderPageText(
+            page=1,
+            text="Performance Security equal to 10% of the contract value (Rs. 2,00,00,000).",
+        )
+    ]
+    cc_snip = extractor.cross_check_extract(pages_snippet)
+    assert cc_snip["pbg_pct"]["value"] == 10
+
+    loa_pages = extractor.extract_pdf_pages(REPO_DIR / "sample" / "LOA_New_Project_20Cr.pdf")
+    cc = extractor.cross_check_extract(loa_pages)
+    assert cc["pbg_pct"]["value"] == 10
+    assert cc["contract_value"]["value"] == 200_000_000
+    assert cc["payment_terms_days"]["value"] == 60
+    assert cc["duration_months"]["value"] == 24
+
+
+def test_close_gap_endpoint_and_apply_rerun(client: TestClient):
+    seed_portfolio_via_api(client)
+    loa_path = REPO_DIR / "sample" / "LOA_New_Project_20Cr.pdf"
+    up_res = client.post(
+        "/tender/upload",
+        files={"file": ("LOA_New_Project_20Cr.pdf", loa_path.read_bytes(), "application/pdf")},
+    )
+    tender_id = up_res.json()["id"]
+
+    cg_res = client.post("/simulate/close-gap", json={"tender_id": tender_id})
+    assert cg_res.status_code == 200
+    cg = cg_res.json()
+    assert cg["needed"] is True
+    assert cg["baseline_outcome"] == "REASSESS"
+    assert len(cg["levers"]) >= 4
+
+    cc_lever = next(l for l in cg["levers"] if l["id"] == "additional_cc_od_limit")
+    assert cc_lever["sufficient"] is True
+    sim_applied = client.post(
+        "/simulate",
+        json={
+            "tender_id": tender_id,
+            "additional_cc_od_limit": cc_lever["apply_changes"]["additional_cc_od_limit"],
+        },
+    )
+    assert sim_applied.status_code == 200
+    assert sim_applied.json()["outcome"] == "PROCEED"
+
+
+def test_data_readiness_missing_and_stale_warnings(client: TestClient):
+    # Empty portfolio -> all 5 categories Missing + Assessment incomplete warning
+    dash_empty = client.get("/dashboard").json()
+    dr_empty = dash_empty["data_readiness"]
+    assert len(dr_empty["items"]) == 5
+    assert all(item["status"] == "Missing" for item in dr_empty["items"])
+    assert any("Assessment incomplete: missing" in w for w in dr_empty["warnings"])
+
+    # Seed data -> all 5 Provided, data_as_of set
+    seed_portfolio_via_api(client)
+    dash_full = client.get("/dashboard").json()
+    assert dash_full["data_as_of"] is not None
+    dr_full = dash_full["data_readiness"]
+    assert all(item["status"] == "Provided" for item in dr_full["items"])
+    assert dr_full["warnings"] == []
+
+    # Simulate with as_of_date 60 days in the future -> >45 days stale warning
+    future_as_of = (date.today() + timedelta(days=60)).isoformat()
+    sim_stale = client.post(
+        "/simulate",
+        json={
+            "tender_fields": [
+                {"field_name": "contract_value", "value": 100_000_000, "verified": True},
+                {"field_name": "duration_months", "value": 18, "verified": True},
+                {"field_name": "pbg_pct", "value": 5.0, "verified": True},
+                {"field_name": "retention_pct", "value": 5.0, "verified": True},
+                {"field_name": "payment_terms_days", "value": 30, "verified": True},
+            ],
+            "scenario": {"delay_days": 0, "cost_overrun_pct": 0.0, "as_of_date": future_as_of},
+        },
+    ).json()
+    assert sim_stale["data_readiness"] is not None
+    assert any("Bank data last updated 60 days ago" in w for w in sim_stale["data_readiness"]["warnings"])
+
+
+def test_settings_company_name_reset_and_empty_simulation(client: TestClient):
+    # Default company name is "My Company"
+    s0 = client.get("/settings").json()
+    assert s0["company_name"] == "My Company"
+
+    # Update company name
+    s1 = client.put("/settings", json={"company_name": "Apex Infra Ltd"}).json()
+    assert s1["company_name"] == "Apex Infra Ltd"
+    assert client.get("/dashboard").json()["contractor_name"] == "Apex Infra Ltd"
+
+    # Empty portfolio simulation does not crash (no div-by-zero / None errors)
+    sim_empty = client.post(
+        "/simulate",
+        json={
+            "tender_fields": [
+                {"field_name": "contract_value", "value": 50_000_000, "verified": True},
+                {"field_name": "duration_months", "value": 12, "verified": True},
+                {"field_name": "pbg_pct", "value": 5.0, "verified": True},
+                {"field_name": "retention_pct", "value": 5.0, "verified": True},
+                {"field_name": "payment_terms_days", "value": 30, "verified": True},
+            ]
+        },
+    )
+    assert sim_empty.status_code == 200
+    assert sim_empty.json()["outcome"] == "INCOMPLETE"
+
+    # Seed portfolio then reset all data
+    seed_portfolio_via_api(client)
+    assert len(client.get("/projects").json()) == 5
+    reset_res = client.post("/data/reset")
+    assert reset_res.status_code == 200
+    assert reset_res.json()["reset"] is True
+    assert client.get("/projects").json() == []
+    assert client.get("/ra-bills").json() == []
+    assert client.get("/bank-facilities").json() == []
+    assert client.get("/bank-guarantees").json() == []
+
+
+def test_bg_register_without_bg_facility_limit_flags_incomplete(client: TestClient):
+    today = date.today()
+    # Add CC/OD facility and BG register entry, but NO BG facility limit
+    assert client.post(
+        "/bank-facilities",
+        json={
+            "bank_name": "SBI",
+            "facility_type": "CC/OD",
+            "limit_amount": 50_000_000.0,
+            "used_amount": 10_000_000.0,
+            "cash_in_hand": 15_000_000.0,
+            "interest_rate_pct": 10.0,
+        },
+    ).status_code == 201
+    assert client.post(
+        "/bank-guarantees",
+        json={
+            "bg_number": "BG-SBI-001",
+            "bank_name": "SBI",
+            "amount": 10_000_000.0,
+            "margin_pct": 20.0,
+            "margin_amount": 2_000_000.0,
+            "issue_date": today.isoformat(),
+            "expiry_date": (today + timedelta(days=90)).isoformat(),
+            "status": "Active",
+        },
+    ).status_code == 201
+
+    dash = client.get("/dashboard").json()
+    assert dash["bg_limit_provided"] is False
+    assert any("Assessment incomplete: BG limit missing" in w for w in dash["data_readiness"]["warnings"])
+
+    sim = client.post(
+        "/simulate",
+        json={
+            "tender_fields": [
+                {"field_name": "contract_value", "value": 100_000_000, "verified": True},
+                {"field_name": "duration_months", "value": 18, "verified": True},
+                {"field_name": "pbg_pct", "value": 10.0, "verified": True},
+                {"field_name": "retention_pct", "value": 5.0, "verified": True},
+                {"field_name": "payment_terms_days", "value": 30, "verified": True},
+            ]
+        },
+    ).json()
+    assert sim["bg_limit_provided"] is False
+    assert sim["headline"] == "Assessment incomplete: BG limit missing"
+    assert sim["outcome"] == "INCOMPLETE"
+
+
+def test_auth_protection_login_logout_and_tenant_isolation(client: TestClient):
+    # Unauthenticated client must get 401 on protected routes
+    anon = TestClient(client.app)
+    assert anon.get("/health").status_code == 200
+    assert anon.get("/dashboard").status_code == 401
+    assert anon.get("/projects").status_code == 401
+    assert anon.get("/decisions").status_code == 401
+
+    # Sign up a second contractor
+    s2 = anon.post(
+        "/auth/signup",
+        json={
+            "full_name": "Second Builder",
+            "company_name": "Beta Infra Pvt Ltd",
+            "email": "beta@infra.in",
+            "password": "StrongPass9!",
+        },
+    )
+    assert s2.status_code == 201
+    tok2 = s2.json()["access_token"]
+    assert s2.json()["contractor"]["name"] == "Beta Infra Pvt Ltd"
+
+    # First contractor creates a project; second contractor cannot see it
+    p1 = client.post(
+        "/projects",
+        json={
+            "name": "Alpha Private Road",
+            "client_name": "NHAI",
+            "contract_value": 10_000_000.0,
+            "total_cost": 8_000_000.0,
+            "start_date": date.today().isoformat(),
+            "status": "Ongoing",
+        },
+    )
+    assert p1.status_code == 201
+    p1_id = p1.json()["id"]
+
+    assert anon.get("/projects", headers={"Authorization": f"Bearer {tok2}"}).json() == []
+    assert anon.get(f"/projects/{p1_id}", headers={"Authorization": f"Bearer {tok2}"}).status_code == 404
+
+    # Logout invalidates tok2; login issues a fresh token
+    assert anon.post("/auth/logout", headers={"Authorization": f"Bearer {tok2}"}).status_code == 200
+    assert anon.get("/auth/me", headers={"Authorization": f"Bearer {tok2}"}).status_code == 401
+
+    bad_login = anon.post("/auth/login", json={"email": "beta@infra.in", "password": "wrong"})
+    assert bad_login.status_code == 401
+
+    good_login = anon.post("/auth/login", json={"email": "beta@infra.in", "password": "StrongPass9!", "remember_me": False})
+    assert good_login.status_code == 200
+    tok2_new = good_login.json()["access_token"]
+    assert anon.get("/auth/me", headers={"Authorization": f"Bearer {tok2_new}"}).json()["contractor"]["name"] == "Beta Infra Pvt Ltd"
+
+
+def test_onboarding_flow_and_incomplete_without_cc_od(client: TestClient):
+    ob0 = client.get("/onboarding").json()
+    assert ob0["ready_to_evaluate"] is False
+    assert "CC/OD working capital limit" in ob0["missing_critical"]
+    assert "Bank guarantee (BG) facility limit" in ob0["missing_critical"]
+
+    ob1 = client.put(
+        "/onboarding",
+        json={
+            "company_name": "Apex Civil Works",
+            "contractor_type": "Civil & Highways",
+            "city": "Pune",
+            "onboarding_step": 2,
+        },
+    ).json()
+    assert ob1["contractor"]["name"] == "Apex Civil Works"
+    assert ob1["contractor"]["contractor_type"] == "Civil & Highways"
+    assert ob1["profile_complete"] is True
+
+    # Simulate with zero bank facilities -> must return INCOMPLETE, never DEFER/PROCEED
+    sim = client.post(
+        "/simulate",
+        json={
+            "tender_fields": [
+                {"field_name": "contract_value", "value": 50_000_000, "verified": True},
+                {"field_name": "duration_months", "value": 12, "verified": True},
+                {"field_name": "pbg_pct", "value": 5.0, "verified": True},
+                {"field_name": "retention_pct", "value": 5.0, "verified": True},
+                {"field_name": "payment_terms_days", "value": 30, "verified": True},
+            ]
+        },
+    ).json()
+    assert sim["outcome"] == "INCOMPLETE"
+
+
+def test_alert_dismiss_restore_and_no_duplicate_bg_prefix(client: TestClient):
+    seed_portfolio_via_api(client)
+    alerts = client.get("/alerts").json()
+    assert len(alerts) == 4
+    bg_alerts = [a for a in alerts if a["category"] == "bg_expiry"]
+    assert bg_alerts
+    assert not bg_alerts[0]["title"].startswith("BG BG-")
+
+    first_key = alerts[0]["key"]
+    assert client.post(f"/alerts/{first_key}/dismiss").status_code == 200
+    assert len(client.get("/alerts").json()) == 3
+    all_with_dismissed = client.get("/alerts?include_dismissed=true").json()
+    assert len(all_with_dismissed) == 4
+    assert any(a["key"] == first_key and a["dismissed"] is True for a in all_with_dismissed)
+
+    assert client.post(f"/alerts/{first_key}/restore").status_code == 200
+    assert len(client.get("/alerts").json()) == 4
+
+    assert client.post("/alerts/dismiss-all").status_code == 200
+    assert client.get("/alerts").json() == []
+
+
+def test_saved_decisions_list_patch_delete_and_no_duplicates(client: TestClient):
+    seed_portfolio_via_api(client)
+    loa_pdf = REPO_DIR / "sample" / "LOA_New_Project_20Cr.pdf"
+    with loa_pdf.open("rb") as f:
+        up = client.post("/tender/upload", files={"file": ("LOA_New_Project_20Cr.pdf", f, "application/pdf")}).json()
+    tid = up["id"]
+    sim = client.post("/simulate", json={"tender_id": tid}).json()
+
+    s1 = client.post(
+        f"/decision/{tid}/save",
+        json={"tender_id": tid, "simulation_result": sim, "assumptions": {}, "scenario": {}, "ca_verified": False, "notes": "First"},
+    )
+    assert s1.status_code == 200
+    dec_id = s1.json()["id"]
+
+    # Re-saving same tender must update rather than create duplicate
+    s2 = client.post(
+        f"/decision/{tid}/save",
+        json={"tender_id": tid, "simulation_result": sim, "assumptions": {}, "scenario": {}, "ca_verified": True, "notes": "Updated"},
+    )
+    assert s2.status_code == 200
+    assert s2.json()["id"] == dec_id
+
+    listed = client.get("/decisions").json()
+    assert len(listed) == 1
+    assert listed[0]["notes"] == "Updated"
+    assert listed[0]["company_name"] == "My Company"
+
+    patched = client.patch(f"/decisions/{dec_id}", json={"notes": "Reviewed by CA"}).json()
+    assert patched["notes"] == "Reviewed by CA"
+
+    assert client.delete(f"/decisions/{dec_id}").status_code == 200
+    assert client.get("/decisions").json() == []
 

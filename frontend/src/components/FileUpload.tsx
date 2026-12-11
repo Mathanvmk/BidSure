@@ -6,10 +6,10 @@ import { cn } from '@/lib/utils'
 export function FileUpload({
   onFileSelected,
   accept,
-  title = 'Drag & drop your file here',
+  title = 'Drop your file here',
   subtitle = 'Supports PDF, CSV, or Excel (.xlsx)',
   loading = false,
-  loadingLabel = 'Processing file...',
+  loadingLabel = 'Reading document...',
   compact = false,
   className,
 }: {
@@ -47,10 +47,10 @@ export function FileUpload({
     <div
       {...getRootProps()}
       className={cn(
-        'group flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed transition-all',
+        'group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed transition-all duration-150',
         isDragActive
-          ? 'border-[#F7B04A] bg-[#F7B04A]/10'
-          : 'border-[#26305A] bg-[#0B1026]/60 hover:border-[#F7B04A]/60 hover:bg-[#172149]/50',
+          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+          : 'border-[var(--border-strong)] bg-[var(--bg-subtle)]/50 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]/50',
         compact ? 'p-5' : 'p-8',
         loading && 'pointer-events-none opacity-75',
         className
@@ -59,25 +59,25 @@ export function FileUpload({
       <input {...getInputProps()} />
       {loading ? (
         <div className="flex flex-col items-center text-center">
-          <Loader2 className="h-8 w-8 animate-spin text-[#F7B04A]" />
-          <p className="mt-3 font-heading text-sm font-semibold text-[#E8ECFF]">
+          <Loader2 className="h-8 w-8 animate-spin text-[var(--accent)]" />
+          <p className="mt-3 font-heading text-sm font-semibold text-[var(--text-primary)]">
             {loadingLabel}
           </p>
-          <p className="mt-1 text-xs text-[#9AA6D1]">
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
             Extracting clauses and matching source quotes...
           </p>
         </div>
       ) : (
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[#26305A] bg-[#121A3A] text-[#F7B04A] transition-transform group-hover:scale-105">
-            <UploadCloud className="h-6 w-6" />
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent)] shadow-sm transition-transform group-hover:scale-105">
+            <UploadCloud className="h-5 w-5" />
           </div>
-          <p className="mt-3 font-heading text-sm font-semibold text-[#E8ECFF]">
+          <p className="mt-3 font-heading text-sm font-semibold text-[var(--text-primary)]">
             {isDragActive ? 'Drop file to upload' : title}
           </p>
-          <p className="mt-1 text-xs text-[#9AA6D1]">{subtitle}</p>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">{subtitle}</p>
           {acceptedFiles.length > 0 && (
-            <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#26305A] bg-[#121A3A] px-3 py-1 text-xs text-[#22D3EE]">
+            <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs text-[var(--accent)]">
               <FileText className="h-3.5 w-3.5" />
               <span>{acceptedFiles[0].name}</span>
             </div>

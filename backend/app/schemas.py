@@ -8,7 +8,7 @@ from app.config import DECISION_DISCLAIMER, DEFAULT_ASSUMPTIONS
 
 FieldStatus = Literal["auto_verified", "needs_review"]
 ValueKind = Literal["fact", "estimate"]
-DecisionOutcome = Literal["PROCEED", "REASSESS", "DEFER", "RENEGOTIATE"]
+DecisionOutcome = Literal["PROCEED", "REASSESS", "DEFER", "RENEGOTIATE", "INCOMPLETE"]
 AlertSeverity = Literal["critical", "warning", "info"]
 AlertCategory = Literal[
     "bg_expiry",
@@ -209,6 +209,9 @@ class Assumptions(BaseModel):
     client_payment_lag_days: int = Field(
         default=DEFAULT_ASSUMPTIONS["client_payment_lag_days"], ge=0, le=180
     )
+    overdue_collection_days: int = Field(
+        default=DEFAULT_ASSUMPTIONS["overdue_collection_days"], ge=0, le=180
+    )
     retention_release_months: int = Field(
         default=DEFAULT_ASSUMPTIONS["retention_release_months"], ge=0, le=60
     )
@@ -258,6 +261,7 @@ class WeeklyCashPoint(BaseModel):
     with_project_outflow: float = 0.0
     opening_cash: float = 0.0
     ra_receipts_total: float = 0.0
+    overdue_receipts: float = 0.0
     ra_receipts_by_project: dict[str, float] = Field(default_factory=dict)
     retention_released: float = 0.0
     project_costs_total: float = 0.0
@@ -286,6 +290,9 @@ class InputsUsedSummary(BaseModel):
     cc_od_headroom: float = 0.0
     bg_limit: float = 0.0
     bg_used: float = 0.0
+    bg_limit_provided: bool = True
+    effective_bg_margin_pct: float = 20.0
+    bg_margin_source: str = "default estimate"
 
 
 class BeforeAfterSummary(BaseModel):
@@ -307,26 +314,75 @@ class ReasonItem(BaseModel):
     source_refs: list[str] = Field(default_factory=list)
 
 
+class CloseGapLever(BaseModel):
+    id: str
+    lever: str
+    current_value: float
+    current_display: str
+    required_value: float | None = None
+    required_display: str
+    resulting_outcome: DecisionOutcome
+    sufficient: bool
+    status_label: str
+    risks_that_remain: str
+    apply_changes: dict[str, Any] = Field(default_factory=dict)
+
+
+class CloseGapResult(BaseModel):
+    needed: bool
+    baseline_outcome: DecisionOutcome
+    blocking_rule: str = ""
+    levers: list[CloseGapLever] = Field(default_factory=list)
+
+
 class SimulationRequest(BaseModel):
     tender_id: str | None = None
     tender_fields: list[TenderField] | None = None
     assumptions: Assumptions = Field(default_factory=Assumptions)
     scenario: ScenarioParams = Field(default_factory=ScenarioParams)
+    additional_cc_od_limit: float = Field(default=0.0, ge=0.0)
+    additional_bg_limit: float = Field(default=0.0, ge=0.0)
+
+
+class DataReadinessItem(BaseModel):
+    key: str
+    label: str
+    status: Literal["Provided", "Missing"]
+    count: int = 0
+    last_updated: str | None = None
+    age_days: int | None = None
+    is_stale: bool = False
+
+
+class DataReadinessSummary(BaseModel):
+    as_of_date: str
+    items: list[DataReadinessItem] = Field(default_factory=list)
+    missing_items: list[str] = Field(default_factory=list)
+    stale_items: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class SimulationResult(BaseModel):
     outcome: DecisionOutcome
+    headline: str = ""
+    subheadline: str = ""
     rules: list[RuleResult]
     weekly_series: list[WeeklyCashPoint]
     before_after: BeforeAfterSummary
     reasons: list[ReasonItem]
     disclaimer: str = DECISION_DISCLAIMER
     bg_headroom: float
+    bg_limit_provided: bool = True
+    cc_od_limit_provided: bool = True
     cc_od_headroom: float
     remaining_cc_od_buffer: float
     stress_peak_funding_gap: float
     stress_passed: bool
+    effective_bg_margin_pct: float = 20.0
+    bg_margin_source: str = "default estimate"
     inputs_used: InputsUsedSummary | None = None
+    close_gap: CloseGapResult | None = None
+    data_readiness: DataReadinessSummary | None = None
 
 
 class ReverseSimulationResult(BaseModel):
@@ -378,9 +434,11 @@ class DashboardSummary(BaseModel):
     cc_od_limit: float
     cc_od_used: float
     cc_od_headroom: float
+    cc_od_limit_provided: bool = True
     bg_limit: float
     bg_used: float
     bg_headroom: float
+    bg_limit_provided: bool = True
     pending_receivables: float
     retention_held: float
     bg_margin_blocked: float
@@ -388,6 +446,8 @@ class DashboardSummary(BaseModel):
     projects_count: int
     projects: list[ProjectProfitRow]
     alert_count: int = 0
+    data_as_of: str | None = None
+    data_readiness: DataReadinessSummary | None = None
 
 
 class CsvColumnMapping(BaseModel):
@@ -409,15 +469,18 @@ class CsvMappingResponse(BaseModel):
 
 class AlertItem(BaseModel):
     id: str
+    key: str = ""
     category: AlertCategory
     severity: AlertSeverity
     title: str
     description: str
+    recommended_action: str = ""
     entity_type: str
     entity_id: str
     metric_value: float | None = None
     threshold_value: float | None = None
     due_or_expiry_date: date | None = None
+    dismissed: bool = False
 
 
 class DecisionSaveRequest(BaseModel):
@@ -433,6 +496,8 @@ class DecisionRecord(BaseModel):
     id: str
     tender_id: str
     tender_title: str = ""
+    company_name: str = ""
+    contract_value: float = 0.0
     outcome: DecisionOutcome
     ca_verified: bool = False
     notes: str = ""
@@ -440,3 +505,5 @@ class DecisionRecord(BaseModel):
     simulation_result: SimulationResult
     assumptions: Assumptions
     scenario: ScenarioParams
+    tender_fields: list[TenderField] = Field(default_factory=list)
+    data_readiness: DataReadinessSummary | None = None

@@ -39,7 +39,7 @@ PROJECTION_WEEKS: int = 13
 WEEKS_PER_MONTH: float = 4.33
 DAYS_PER_WEEK: int = 7
 
-DEFAULT_CONTRACTOR_NAME: str = "Sharma Constructions"
+DEFAULT_CONTRACTOR_NAME: str = "My Company"
 
 DECISION_DISCLAIMER: str = (
     "Decision support only. Not a credit score, lender approval or guaranteed bid recommendation."
@@ -48,6 +48,7 @@ DECISION_DISCLAIMER: str = (
 # Default assumptions (percentage fields are in percentage points, e.g. 5.0 = 5%)
 DEFAULT_ASSUMPTIONS: dict = {
     "client_payment_lag_days": 15,
+    "overdue_collection_days": 21,
     "retention_release_months": 12,
     "monthly_cost_pct": 5.0,
     "bg_margin_pct": 20.0,
@@ -55,9 +56,10 @@ DEFAULT_ASSUMPTIONS: dict = {
     "min_cash_buffer_pct": 5.0,
     "kinds": {
         "client_payment_lag_days": "estimate",
+        "overdue_collection_days": "estimate",
         "retention_release_months": "fact",
         "monthly_cost_pct": "estimate",
-        "bg_margin_pct": "fact",
+        "bg_margin_pct": "estimate",
         "bg_commission_pct": "fact",
         "min_cash_buffer_pct": "estimate",
     },

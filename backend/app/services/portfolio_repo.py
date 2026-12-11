@@ -21,6 +21,8 @@ from app.schemas import (
     Assumptions,
     BankFacilityOut,
     BankGuaranteeOut,
+    DataReadinessItem,
+    DataReadinessSummary,
     DecisionRecord,
     ProjectOut,
     RABillOut,
@@ -155,10 +157,24 @@ def model_to_decision_record(row: DecisionModel) -> DecisionRecord:
     sim_res = SimulationResult.model_validate_json(row.result_json)
     assumptions = Assumptions.model_validate_json(row.assumptions_json)
     scenario = ScenarioParams.model_validate_json(row.scenario_json)
+    try:
+        raw_fields = json.loads(getattr(row, "tender_fields_json", "[]") or "[]")
+        tender_fields = [TenderField.model_validate(f) for f in raw_fields if isinstance(f, dict)]
+    except Exception:
+        tender_fields = []
+    data_readiness = None
+    try:
+        raw_dr = json.loads(getattr(row, "data_readiness_json", "{}") or "{}")
+        if isinstance(raw_dr, dict) and raw_dr.get("as_of_date"):
+            data_readiness = DataReadinessSummary.model_validate(raw_dr)
+    except Exception:
+        data_readiness = None
     return DecisionRecord(
         id=row.id,
         tender_id=row.tender_id,
         tender_title=row.tender_title,
+        company_name=getattr(row, "company_name", "") or "",
+        contract_value=float(getattr(row, "contract_value", 0.0) or 0.0),
         outcome=row.outcome,  # type: ignore[arg-type]
         ca_verified=bool(row.ca_verified),
         notes=row.notes or "",
@@ -166,25 +182,39 @@ def model_to_decision_record(row: DecisionModel) -> DecisionRecord:
         simulation_result=sim_res,
         assumptions=assumptions,
         scenario=scenario,
+        tender_fields=tender_fields,
+        data_readiness=data_readiness,
     )
 
 
-def load_portfolio(db: Session) -> Dict[str, Any]:
+def load_portfolio(db: Session, contractor_id: int = 1) -> Dict[str, Any]:
     projects = [
         model_to_project(r)
-        for r in db.query(ProjectModel).order_by(ProjectModel.created_at.asc()).all()
+        for r in db.query(ProjectModel)
+        .filter(ProjectModel.contractor_id == contractor_id)
+        .order_by(ProjectModel.created_at.asc())
+        .all()
     ]
     ra_bills = [
         model_to_ra_bill(r)
-        for r in db.query(RABillModel).order_by(RABillModel.created_at.asc()).all()
+        for r in db.query(RABillModel)
+        .filter(RABillModel.contractor_id == contractor_id)
+        .order_by(RABillModel.created_at.asc())
+        .all()
     ]
     bank_facilities = [
         model_to_bank_facility(r)
-        for r in db.query(BankFacilityModel).order_by(BankFacilityModel.created_at.asc()).all()
+        for r in db.query(BankFacilityModel)
+        .filter(BankFacilityModel.contractor_id == contractor_id)
+        .order_by(BankFacilityModel.created_at.asc())
+        .all()
     ]
     bank_guarantees = [
         model_to_bank_guarantee(r)
-        for r in db.query(BankGuaranteeModel).order_by(BankGuaranteeModel.created_at.asc()).all()
+        for r in db.query(BankGuaranteeModel)
+        .filter(BankGuaranteeModel.contractor_id == contractor_id)
+        .order_by(BankGuaranteeModel.created_at.asc())
+        .all()
     ]
     return {
         "projects": projects,
@@ -198,6 +228,7 @@ def insert_imported_records(
     db: Session,
     entity_type: str,
     records: List[Dict[str, Any]],
+    contractor_id: int = 1,
 ) -> int:
     count = 0
     today_str = date.today().isoformat()
@@ -205,13 +236,15 @@ def insert_imported_records(
         if entity_type == "projects":
             row_id = str(rec.get("id") or new_id("proj")).strip()
             existing = db.get(ProjectModel, row_id)
-            if existing:
+            if existing and existing.contractor_id == contractor_id:
                 db.delete(existing)
                 db.flush()
+            elif existing:
+                row_id = new_id("proj")
             db.add(
                 ProjectModel(
                     id=row_id,
-                    contractor_id=1,
+                    contractor_id=contractor_id,
                     name=str(rec.get("name") or "Untitled Project"),
                     client_name=str(rec.get("client_name") or ""),
                     contract_value=float(rec.get("contract_value") or 0.0),
@@ -229,13 +262,15 @@ def insert_imported_records(
         elif entity_type == "ra_bills":
             row_id = str(rec.get("id") or new_id("ra")).strip()
             existing = db.get(RABillModel, row_id)
-            if existing:
+            if existing and existing.contractor_id == contractor_id:
                 db.delete(existing)
                 db.flush()
+            elif existing:
+                row_id = new_id("ra")
             db.add(
                 RABillModel(
                     id=row_id,
-                    contractor_id=1,
+                    contractor_id=contractor_id,
                     project_id=str(rec.get("project_id") or ""),
                     project_name=str(rec.get("project_name") or ""),
                     bill_number=str(rec.get("bill_number") or f"RA-{count+1}"),
@@ -251,13 +286,15 @@ def insert_imported_records(
         elif entity_type == "bank_facilities":
             row_id = str(rec.get("id") or new_id("fac")).strip()
             existing = db.get(BankFacilityModel, row_id)
-            if existing:
+            if existing and existing.contractor_id == contractor_id:
                 db.delete(existing)
                 db.flush()
+            elif existing:
+                row_id = new_id("fac")
             db.add(
                 BankFacilityModel(
                     id=row_id,
-                    contractor_id=1,
+                    contractor_id=contractor_id,
                     bank_name=str(rec.get("bank_name") or "Bank"),
                     facility_type=str(rec.get("facility_type") or "CC/OD"),
                     limit_amount=float(rec.get("limit_amount") or 0.0),
@@ -270,13 +307,15 @@ def insert_imported_records(
         elif entity_type == "bank_guarantees":
             row_id = str(rec.get("id") or new_id("bg")).strip()
             existing = db.get(BankGuaranteeModel, row_id)
-            if existing:
+            if existing and existing.contractor_id == contractor_id:
                 db.delete(existing)
                 db.flush()
+            elif existing:
+                row_id = new_id("bg")
             db.add(
                 BankGuaranteeModel(
                     id=row_id,
-                    contractor_id=1,
+                    contractor_id=contractor_id,
                     project_id=str(rec.get("project_id") or ""),
                     project_name=str(rec.get("project_name") or ""),
                     bg_number=str(rec.get("bg_number") or f"BG-{count+1}"),
@@ -292,3 +331,85 @@ def insert_imported_records(
             count += 1
     db.commit()
     return count
+
+
+def _max_created_date(rows: list[Any]) -> Optional[date]:
+    dates: list[date] = []
+    for r in rows:
+        dt = getattr(r, "created_at", None)
+        if isinstance(dt, datetime):
+            dates.append(dt.date())
+        elif isinstance(dt, date):
+            dates.append(dt)
+    return max(dates) if dates else None
+
+
+def build_data_readiness(
+    db: Session,
+    as_of: Optional[date] = None,
+    contractor_id: int = 1,
+) -> DataReadinessSummary:
+    """Compute completeness and freshness (>45 days) across all 5 portfolio input categories."""
+    today = as_of or date.today()
+    fac_rows = db.query(BankFacilityModel).filter(BankFacilityModel.contractor_id == contractor_id).all()
+    bg_rows = db.query(BankGuaranteeModel).filter(BankGuaranteeModel.contractor_id == contractor_id).all()
+    ra_rows = db.query(RABillModel).filter(RABillModel.contractor_id == contractor_id).all()
+    proj_rows = db.query(ProjectModel).filter(ProjectModel.contractor_id == contractor_id).all()
+    vendor_rows = [p for p in proj_rows if float(p.vendor_dues or 0.0) > 0]
+
+    specs = [
+        ("bank_facilities", "Bank facilities", fac_rows, _max_created_date(fac_rows)),
+        ("bg_register", "BG register", bg_rows, _max_created_date(bg_rows)),
+        ("ra_bills", "RA bills", ra_rows, _max_created_date(ra_rows)),
+        ("projects", "Projects", proj_rows, _max_created_date(proj_rows)),
+        ("vendor_dues", "Vendor dues / commitments", vendor_rows, _max_created_date(vendor_rows)),
+    ]
+
+    items: List[DataReadinessItem] = []
+    missing_items: List[str] = []
+    stale_items: List[str] = []
+    warnings: List[str] = []
+
+    for key, label, rows, last_dt in specs:
+        provided = len(rows) > 0
+        age_days = (today - last_dt).days if (provided and last_dt is not None) else None
+        is_stale = age_days is not None and age_days > 45
+        if not provided:
+            missing_items.append(label)
+        if is_stale:
+            stale_items.append(label)
+            if key == "bank_facilities":
+                warnings.append(f"Bank data last updated {age_days} days ago")
+            else:
+                warnings.append(f"{label} last updated {age_days} days ago")
+        items.append(
+            DataReadinessItem(
+                key=key,
+                label=label,
+                status="Provided" if provided else "Missing",
+                count=len(rows),
+                last_updated=last_dt.isoformat() if last_dt else None,
+                age_days=age_days,
+                is_stale=is_stale,
+            )
+        )
+
+    if missing_items:
+        warnings.insert(
+            0,
+            f"Assessment incomplete: missing {', '.join(missing_items)}. Missing data is not treated as zero without flagging.",
+        )
+
+    has_bg_facility = any(getattr(f, "facility_type", "") == "BG" for f in fac_rows)
+    if not has_bg_facility and (len(bg_rows) > 0 or len(fac_rows) > 0):
+        if "BG limit" not in missing_items:
+            missing_items.append("BG limit")
+        warnings.insert(0, "Assessment incomplete: BG limit missing")
+
+    return DataReadinessSummary(
+        as_of_date=today.isoformat(),
+        items=items,
+        missing_items=missing_items,
+        stale_items=stale_items,
+        warnings=warnings,
+    )

@@ -15,7 +15,7 @@ BidSure helps Indian EPC and infrastructure contractors decide whether they can 
 ```text
 BidSure/
 ├── .env.example                          # Backend environment configuration template
-├── sample/                               # Tuned "Sharma Constructions" demo dataset
+├── sample/                               # Optional sample CSVs & LOA PDFs (not imported by app)
 │   ├── generate_sample.py                # Re-generates sample CSVs & sample LOA PDFs
 │   ├── projects.csv
 │   ├── ra_bills.csv
@@ -30,45 +30,63 @@ BidSure/
 │   │   ├── main.py                       # FastAPI app, CORS, /uploads static mount
 │   │   ├── config.py                     # Engine & alert thresholds, default assumptions
 │   │   ├── schemas.py                    # Pydantic v2 contracts
-│   │   ├── db.py                         # SQLite default (./bidsure.db) + Supabase Postgres/Storage fallback
-│   │   ├── engine/financial_engine.py    # Deterministic 13-week & BG decision engine
+│   │   ├── db.py                         # SQLite default (./bidsure.db) + Postgres fallback, Users/Sessions/Contractors
+│   │   ├── engine/financial_engine.py    # Deterministic 13-week & BG decision engine (PROCEED/REASSESS/DEFER/RENEGOTIATE/INCOMPLETE)
 │   │   ├── routers/
-│   │   │   ├── portfolio.py              # /health, /sample-data/load, /dashboard, /alerts, CRUD, /import/csv
-│   │   │   └── tenders.py                # /tender/*, /simulate*, /decision/*, /report/*/pdf
+│   │   │   ├── auth.py                   # /auth/signup, /auth/login, /auth/logout, /auth/me, /onboarding
+│   │   │   ├── portfolio.py              # /health, /settings, /data/reset, /dashboard, /alerts (+dismiss/restore), CRUD, /import/csv
+│   │   │   └── tenders.py                # /tender/*, /simulate*, /decisions*, /decision/*, /report/*/pdf
 │   │   ├── services/
+│   │   │   ├── auth.py                   # PBKDF2-HMAC-SHA256 password hashing & DB session validation
 │   │   │   ├── extractor.py              # PyMuPDF + Gemini 2.5 Flash + rapidfuzz quote verifier
 │   │   │   ├── importer.py               # CSV / XLSX parser & rapidfuzz column mapper
 │   │   │   ├── alerts.py                 # BG <30d, RA unpaid >=60d, CC/OD >85%, overdue retention
-│   │   │   ├── portfolio_repo.py         # Repository layer
+│   │   │   ├── portfolio_repo.py         # Multi-tenant contractor-scoped repository layer
 │   │   │   └── pdf_report.py             # Branded ReportLab Decision Report PDF
-│   │   └── seed/sample_data.py           # Sharma Constructions seed bundle
+│   │   └── seed/sample_data.py           # Bundled sample LOA SHA-256 hash cache & test fixtures
 │   └── tests/
-│       ├── test_engine.py                # 10 deterministic engine unit tests
-│       └── test_api.py                   # 10 FastAPI extraction, gating & integration tests
+│       ├── test_engine.py                # Deterministic financial engine unit tests
+│       └── test_api.py                   # FastAPI auth, onboarding, extraction, decisions, alerts & gating tests
 └── frontend/                             # React 18 + Vite + TypeScript + Tailwind CSS
     ├── vite.config.ts                    # Proxies /api -> http://127.0.0.1:8000 & /uploads
     └── src/
-        ├── api/client.ts                 # Typed API client (supports VITE_USE_MOCK=true fallback)
+        ├── index.css                     # Light-first (#F8F9FB/#FFFFFF/#3157D5) & Dark CSS variable tokens
+        ├── api/client.ts                 # Typed API client with Bearer session auth
+        ├── lib/auth.tsx                  # AuthProvider, useAuth, ProtectedRoute
+        ├── lib/theme.ts                  # Light / Dark / System + Accent persistence
         ├── lib/verification.ts           # Strict 5-key-field Analyze gating & status transitions
         ├── test/analyzeGating.test.tsx   # Vitest Analyze-gating test suite
         ├── pages/
-        │   ├── DashboardPage.tsx         # KPIs, Locked Cash, Bank Headroom, Profit chart, Upload
-        │   ├── ProjectsDataPage.tsx      # Projects, RA Bills, Bank Facilities, BG Register CRUD + CSV/XLSX import
-        │   ├── NewProjectPage.tsx        # Dropzone PDF upload + split Human Verification Gate
-        │   ├── ResultsPage.tsx           # DecisionBanner, ReasonCards, 13-week chart, Sliders, Reverse mode, Fix-It, PDF export
-        │   └── AlertsPage.tsx            # Severity-coded liquidity & compliance alerts
-        └── components/                   # Reusable dark-navy & gold-orange UI components
+        │   ├── LoginPage.tsx / SignupPage.tsx / ForgotPasswordPage.tsx
+        │   ├── OnboardingPage.tsx        # 4-step guided setup for new contractors (CSV, PDF, manual)
+        │   ├── DashboardPage.tsx         # "Your Financial Position" KPIs, readiness, alerts, projects
+        │   ├── ProjectsDataPage.tsx      # Projects, Receivables, Payables, Bank Facilities, BG Register
+        │   ├── NewProjectPage.tsx        # Guided tender PDF upload + split Human Verification Gate
+        │   ├── ResultsPage.tsx           # DecisionBanner, 13-week chart, sliders, close-gap, Fix-It, PDF export
+        │   ├── SavedDecisionsPage.tsx    # Searchable decision snapshots & CA notes
+        │   ├── AlertsPage.tsx            # Dismiss/restore compliance & liquidity alerts
+        │   └── SettingsPage.tsx          # Company profile, Light/Dark theme, Account, Data Reset
+        └── components/                   # Reusable CSS-variable components + InteractiveDotBackdrop
 ```
 
 ### Decision Engine Rules (`backend/app/engine/financial_engine.py`)
 
 1. **BG Headroom Check:** `bg_headroom = bg_limit - bg_used - new_pbg_amount`. Negative headroom triggers `RENEGOTIATE` (if lowering PBG to 5% or tweaking terms resolves it) or `DEFER`.
-2. **13-Week Weekly Cash Projection:** Simulated twice (baseline portfolio vs. portfolio + new tender), accounting for opening cash, RA bill receipts (with `client_payment_lag_days + delay_days` and retention deductions), mobilisation advance, weekly project costs (`monthly_cost_pct / 4.33 * (1 + cost_overrun_pct)`), EMD, BG FD margin, and BG commission.
+2. **13-Week Weekly Cash Projection:** Simulated twice (baseline portfolio vs. portfolio + new tender), accounting for opening cash, RA bill receipts (with `client_payment_lag_days + delay_days` and retention deductions), overdue unpaid RA receivables (`overdue_collection_days = 21` days default from `as_of_date`, plus `delay_days`, shown separately as `overdue_receipts`), retention releases falling inside the 13-week window, mobilisation advance, weekly project costs (`monthly_cost_pct / 4.33 * (1 + cost_overrun_pct)`), EMD, BG FD margin (weighted average from uploaded BG register when available, otherwise `20%` default estimate), and BG commission.
 3. **CC/OD Headroom & Stress Checks:**
    - Peak funding gap `> cc_od_headroom` → **`DEFER`**
    - Remaining CC/OD buffer `< 20%` of `cc_od_headroom` OR 60-day payment delay stress test breaches CC/OD headroom / minimum cash buffer → **`REASSESS`**
    - All checks pass → **`PROCEED`**
-4. **Reverse & Fix-It Modes:** Binary search computes the maximum safe contract value that passes `PROCEED`; Fix-It tests actionable renegotiation levers (`Try 5% PBG instead of 10%`, `Try 30-day payment terms`, `Try 10% mobilisation advance`).
+4. **How to Close the Gap, Reverse & Fix-It Modes:** When outcome is not `PROCEED`, `POST /simulate/close-gap` (and `SimulationResult.close_gap`) re-runs the engine across 5 levers — minimum mobilisation advance % (0–20%), maximum payment terms (0–120d), additional CC/OD limit, additional BG limit, and a combined advance + payment-term option — reporting `"sufficient on its own"` vs `"not enough on its own"`, `"Risks that remain"`, and one-click `"Apply and re-run"`. Reverse binary search computes the maximum safe contract value that passes `PROCEED`, and Fix-It tests quick renegotiation levers (`Try 5% PBG instead of 10%`, `Try 30-day payment terms`, `Try 10% mobilisation advance`).
+
+### Assumption Defaults
+- `client_payment_lag_days`: `15` days (`estimate`)
+- `overdue_collection_days`: `21` days (`estimate`, from `as_of_date` + scenario `delay_days`)
+- `retention_release_months`: `12` months (`fact`)
+- `monthly_cost_pct`: `5.0%` (`estimate`)
+- `bg_margin_pct`: `20.0%` default (`estimate`), automatically overridden by weighted-average `margin_pct` (`from uploaded BG register`) when BGs are present
+- `bg_commission_pct`: `1.5%` (`fact`)
+- `min_cash_buffer_pct`: `5.0%` (`estimate`)
 
 ---
 
@@ -140,19 +158,18 @@ npm test
 
 ---
 
-## 2-Minute Hackathon Demo Script (Sharma Constructions)
+## 2-Minute Walkthrough
 
 1. **Baseline Portfolio (0:00 – 0:25):**
-   - Open `http://localhost:5173/` and click **Load sample data**.
-   - Highlight the live liquidity snapshot: **₹1.1 Cr** cash in hand, **₹3.7 Cr / ₹5.5 Cr** CC/OD (₹1.8 Cr headroom), **₹2.6 Cr / ₹5 Cr** BG (₹2.4 Cr headroom), **₹1.3 Cr** locked in retention & BG FD margins, and the **Profit & Cost Trend** across Sharma Constructions' 5 projects.
+   - Open `http://localhost:5173/`. On a fresh database, use the **Get Started** checklist to add or CSV-import **Bank facilities**, **BG register**, **Projects**, and **RA bills** (default company name `"My Company"`, editable in **Settings**).
+   - Highlight the **Data as of** badge, **Data Readiness** card (5 portfolio categories with Provided/Missing status and last-updated dates), liquidity KPIs, **Locked Cash** breakdown tooltip, and **Profit & Cost Trend**.
 2. **Upload & Human Verification Gate (0:25 – 0:55):**
    - Click **Evaluate a new project** and upload `sample/LOA_New_Project_20Cr.pdf` (₹20 Cr NH-52 Six-Lane Elevated Corridor LOA).
    - Point out that verified clauses show verbatim page quotes (`Quote match: 100%`, clause labels, highlighted Page Text / PDF Preview) and **Analyze** enforces strict 5-key-field gating: editing any key field immediately locks **Analyze** with a clickable missing-items checklist until re-verified.
    - Click **Analyze**.
-3. **Deterministic Decision & Fix-It Flip (0:55 – 1:35):**
-   - Show the **REASSESS** banner: Week 13 peak funding gap hits **₹1.6 Cr** against **₹1.8 Cr** CC/OD headroom (leaving less than the 20% safety buffer), with **₹63 L** locked upfront in Week 1 (₹20 L EMD + ₹40 L BG margin + ₹3 L commission, 5% mob advance).
-   - Point out **Max Safe Contract Value** (reverse binary search) and drag a **What-If Slider** (Payment Delay / Cost Overrun) to show instant recalculation.
-   - Click **"Try 30-day payment terms"** (or **"Try 5% PBG instead of 10%"**) — watch the decision flip from **REASSESS → PROCEED** in real time.
+3. **Deterministic Decision, How to Close the Gap & Fix-It Flip (0:55 – 1:35):**
+   - Show the **REASSESS** banner: Week 13 peak funding gap hits **₹1.67 Cr** against **₹2.07 Cr** CC/OD headroom (leaving less than the 20% safety buffer), with **₹63 L** locked upfront in Week 1 (₹20 L EMD + 20% BG margin ₹40 L + ₹3 L commission, 5% mob advance).
+   - Inspect **How to close the gap** (minimum mob advance %, max payment terms, additional CC/OD limit, additional BG limit, and remaining 60-day stress risks) and click **Apply and re-run** on a sufficient lever, or click **"Try 30-day payment terms"** / **"Try 5% PBG instead of 10%"** — watch the decision flip from **REASSESS → PROCEED** in real time.
 4. **CA Sign-Off, PDF Export & Guardrail Alerts (1:35 – 2:00):**
    - Toggle **Mark verified by CA** and click **Export PDF Report** to generate a downloadable ReportLab Decision PDF.
    - Open **Alerts** to show proactive warnings: SBI BG expiring in **18d**, RA-05 unpaid for **68 days**, SBI CC/OD at **87.1%**, and **₹38 L** overdue retention.

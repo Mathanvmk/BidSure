@@ -21,7 +21,7 @@ function ProjectBreakdownPills({
           key={projName}
           className={cn(
             'text-[10px] leading-tight tabular-nums',
-            tone === 'inflow' ? 'text-[#22D3EE]' : 'text-[#9AA6D1]'
+            tone === 'inflow' ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
           )}
           title={`${projName}: ${formatINRCompact(amount)}`}
         >
@@ -38,31 +38,33 @@ export function WeeklyBreakdownTable({ weeks }: { weeks: WeeklyCashPoint[] }) {
   return (
     <Card data-testid="weekly-breakdown-table">
       <CardHeader>
-        <CardTitle>13-Week Cash Breakdown (Per-Week Contributions)</CardTitle>
-        <p className="text-xs text-[#9AA6D1]">
-          Week-by-week cash bridge (with new project): Opening + RA Receipts + Retention Released + New Project Inflows − Ongoing Costs − Vendor Dues − New Project Outflows = Closing Cash
+        <CardTitle>13-Week Cash Breakdown</CardTitle>
+        <p className="text-xs text-[var(--text-secondary)]">
+          Weekly inflows and outflows with the new project included.
         </p>
       </CardHeader>
       <CardContent className="p-0">
-        <div className="overflow-x-auto border-t border-[#26305A]">
+        <div className="overflow-x-auto border-t border-[var(--border-subtle)]">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-[#26305A] bg-[#0B1026]/80 text-[11px] uppercase tracking-wider text-[#9AA6D1]">
-                <th className="px-3 py-3 font-semibold">Week</th>
-                <th className="px-3 py-3 text-right font-semibold">Opening</th>
-                <th className="px-3 py-3 text-right font-semibold">RA Receipts</th>
-                <th className="px-3 py-3 text-right font-semibold">Retention Rel.</th>
-                <th className="px-3 py-3 text-right font-semibold">Ongoing Costs</th>
-                <th className="px-3 py-3 text-right font-semibold">Vendor Dues</th>
-                <th className="px-3 py-3 text-right font-semibold">New Proj. In</th>
-                <th className="px-3 py-3 text-right font-semibold">New Proj. Out</th>
-                <th className="px-3 py-3 text-right font-semibold">Closing Cash</th>
+              <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[11px] font-semibold text-[var(--text-muted)]">
+                <th className="px-3 py-3">Week</th>
+                <th className="px-3 py-3 text-right">Opening</th>
+                <th className="px-3 py-3 text-right">RA Receipts</th>
+                <th className="px-3 py-3 text-right">Overdue</th>
+                <th className="px-3 py-3 text-right">Retention Rel.</th>
+                <th className="px-3 py-3 text-right">Ongoing Costs</th>
+                <th className="px-3 py-3 text-right">Vendor Dues</th>
+                <th className="px-3 py-3 text-right">New Proj. In</th>
+                <th className="px-3 py-3 text-right">New Proj. Out</th>
+                <th className="px-3 py-3 text-right">Closing Cash</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#26305A]/60">
+            <tbody className="divide-y divide-[var(--border-subtle)]">
               {weeks.map((w) => {
                 const opening = w.opening_cash ?? 0
                 const raTotal = w.ra_receipts_total ?? 0
+                const overdueRec = w.overdue_receipts ?? 0
                 const retRel = w.retention_released ?? 0
                 const costsTotal = w.project_costs_total ?? 0
                 const vendorDues = w.vendor_dues ?? 0
@@ -71,41 +73,44 @@ export function WeeklyBreakdownTable({ weeks }: { weeks: WeeklyCashPoint[] }) {
                 const closing = w.closing_cash ?? w.with_project_cash
 
                 return (
-                  <tr
-                    key={w.week}
-                    className="align-top transition-colors hover:bg-[#172149]/50"
-                  >
-                    <td className="px-3 py-2.5 font-heading font-semibold text-[#F7B04A] tabular-nums">
+                  <tr key={w.week} className="align-top transition-colors hover:bg-[var(--bg-hover)]/60">
+                    <td className="px-3 py-2.5 font-semibold text-[var(--accent)] tabular-nums">
                       {w.label}
                     </td>
-                    <td className="px-3 py-2.5 text-right text-[#E8ECFF] tabular-nums">
+                    <td className="px-3 py-2.5 text-right text-[var(--text-primary)] tabular-nums">
                       <CurrencyText value={opening} />
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums">
                       <span
                         className={cn(
                           'font-medium',
-                          raTotal > 0 ? 'text-[#34D399]' : 'text-[#9AA6D1]/60'
+                          raTotal > 0 ? 'text-[var(--status-proceed)]' : 'text-[var(--text-muted)]'
                         )}
                       >
                         <CurrencyText value={raTotal} />
                       </span>
-                      <ProjectBreakdownPills
-                        byProject={w.ra_receipts_by_project}
-                        tone="inflow"
-                      />
+                      <ProjectBreakdownPills byProject={w.ra_receipts_by_project} tone="inflow" />
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums">
                       <span
                         className={cn(
-                          retRel > 0 ? 'font-medium text-[#34D399]' : 'text-[#9AA6D1]/60'
+                          overdueRec > 0 ? 'font-medium text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                        )}
+                      >
+                        <CurrencyText value={overdueRec} />
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      <span
+                        className={cn(
+                          retRel > 0 ? 'font-medium text-[var(--status-proceed)]' : 'text-[var(--text-muted)]'
                         )}
                       >
                         <CurrencyText value={retRel} />
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums">
-                      <span className="font-medium text-[#E8ECFF]">
+                      <span className="font-medium text-[var(--text-primary)]">
                         <CurrencyText value={costsTotal} />
                       </span>
                       <ProjectBreakdownPills
@@ -116,7 +121,7 @@ export function WeeklyBreakdownTable({ weeks }: { weeks: WeeklyCashPoint[] }) {
                     <td className="px-3 py-2.5 text-right tabular-nums">
                       <span
                         className={cn(
-                          vendorDues > 0 ? 'font-medium text-[#FBBF24]' : 'text-[#9AA6D1]/60'
+                          vendorDues > 0 ? 'font-medium text-[var(--status-reassess)]' : 'text-[var(--text-muted)]'
                         )}
                       >
                         <CurrencyText value={vendorDues} />
@@ -125,7 +130,7 @@ export function WeeklyBreakdownTable({ weeks }: { weeks: WeeklyCashPoint[] }) {
                     <td className="px-3 py-2.5 text-right tabular-nums">
                       <span
                         className={cn(
-                          newIn > 0 ? 'font-medium text-[#34D399]' : 'text-[#9AA6D1]/60'
+                          newIn > 0 ? 'font-medium text-[var(--status-proceed)]' : 'text-[var(--text-muted)]'
                         )}
                       >
                         <CurrencyText value={newIn} />
@@ -134,7 +139,7 @@ export function WeeklyBreakdownTable({ weeks }: { weeks: WeeklyCashPoint[] }) {
                     <td className="px-3 py-2.5 text-right tabular-nums">
                       <span
                         className={cn(
-                          newOut > 0 ? 'font-medium text-[#F87171]' : 'text-[#9AA6D1]/60'
+                          newOut > 0 ? 'font-medium text-[var(--status-defer)]' : 'text-[var(--text-muted)]'
                         )}
                       >
                         <CurrencyText value={newOut} />
@@ -142,8 +147,8 @@ export function WeeklyBreakdownTable({ weeks }: { weeks: WeeklyCashPoint[] }) {
                     </td>
                     <td
                       className={cn(
-                        'px-3 py-2.5 text-right font-heading font-semibold tabular-nums',
-                        closing < 0 ? 'text-[#F87171]' : 'text-[#34D399]'
+                        'px-3 py-2.5 text-right font-semibold tabular-nums',
+                        closing < 0 ? 'text-[var(--status-defer)]' : 'text-[var(--status-proceed)]'
                       )}
                     >
                       <CurrencyText value={closing} />

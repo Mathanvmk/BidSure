@@ -15,12 +15,12 @@ export function RuleChecklist({ rules }: { rules: RuleResult[] }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Why this decision?</CardTitle>
-        <p className="text-xs text-[#9AA6D1]">
-          Ordered deterministic financial checks evaluated against bank limits
+        <CardTitle>Key Financial Checkpoints</CardTitle>
+        <p className="text-xs text-[var(--text-secondary)]">
+          Rule-by-rule verification against your bank limits.
         </p>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-2.5">
         {rules.map((rule) => {
           const isWarn = !rule.passed && rule.rule_id.includes('stress')
           const Icon = rule.passed
@@ -29,34 +29,38 @@ export function RuleChecklist({ rules }: { rules: RuleResult[] }) {
               ? AlertTriangle
               : XCircle
           const color = rule.passed
-            ? 'text-[#34D399]'
+            ? 'text-[var(--status-proceed)]'
             : isWarn
-              ? 'text-[#FBBF24]'
-              : 'text-[#F87171]'
+              ? 'text-[var(--status-reassess)]'
+              : 'text-[var(--status-defer)]'
           const border = rule.passed
-            ? 'border-[#34D399]/25'
+            ? 'border-[var(--status-proceed-border)]'
             : isWarn
-              ? 'border-[#FBBF24]/35'
-              : 'border-[#F87171]/35'
+              ? 'border-[var(--status-reassess-border)]'
+              : 'border-[var(--status-defer-border)]'
 
           return (
             <div
               key={rule.rule_id}
-              className={cn('rounded-xl border bg-[#0B1026]/70 p-3.5', border)}
+              className={cn('rounded-xl border bg-[var(--bg-subtle)]/60 p-3.5', border)}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-2.5">
                   <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', color)} />
                   <div>
-                    <p className="text-sm font-semibold text-[#E8ECFF]">{rule.name}</p>
-                    <p className="mt-0.5 text-xs text-[#9AA6D1]">{rule.detail}</p>
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">
+                      {rule.name}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                      {rule.detail}
+                    </p>
                   </div>
                 </div>
                 <div className="shrink-0 text-right tabular-nums">
                   <p className={cn('text-xs font-semibold', color)}>
                     {formatRuleMetric(rule.actual_value, rule.unit)}
                   </p>
-                  <p className="text-[11px] text-[#9AA6D1]">
+                  <p className="text-[11px] text-[var(--text-muted)]">
                     Target: {formatRuleMetric(rule.threshold_value, rule.unit)}
                   </p>
                 </div>

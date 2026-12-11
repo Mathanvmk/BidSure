@@ -62,10 +62,45 @@ class ContractorModel(Base):
     __tablename__ = "contractors"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    name = Column(String(255), nullable=False, unique=True, default=DEFAULT_CONTRACTOR_NAME)
+    name = Column(String(255), nullable=False, default=DEFAULT_CONTRACTOR_NAME)
     gstin = Column(String(64), nullable=True)
     city = Column(String(128), nullable=True)
+    contractor_type = Column(String(128), nullable=False, default="")
+    business_details_json = Column(Text, nullable=False, default="{}")
+    onboarding_completed = Column(Boolean, nullable=False, default=False)
+    onboarding_step = Column(Integer, nullable=False, default=1)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class UserModel(Base):
+    __tablename__ = "users"
+
+    id = Column(String(64), primary_key=True)
+    contractor_id = Column(Integer, ForeignKey("contractors.id", ondelete="CASCADE"), nullable=False)
+    full_name = Column(String(255), nullable=False)
+    email = Column(String(255), nullable=False, unique=True, index=True)
+    password_hash = Column(String(512), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class SessionModel(Base):
+    __tablename__ = "sessions"
+
+    token = Column(String(128), primary_key=True)
+    user_id = Column(String(64), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    remember_me = Column(Boolean, nullable=False, default=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class AlertDismissalModel(Base):
+    __tablename__ = "alert_dismissals"
+
+    id = Column(String(64), primary_key=True)
+    contractor_id = Column(Integer, ForeignKey("contractors.id", ondelete="CASCADE"), nullable=False, default=1)
+    alert_key = Column(String(255), nullable=False, index=True)
+    dismissed_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    resolved = Column(Boolean, nullable=False, default=False)
 
 
 class ProjectModel(Base):
@@ -200,13 +235,18 @@ class DecisionModel(Base):
     __tablename__ = "decisions"
 
     id = Column(String(64), primary_key=True)
+    contractor_id = Column(Integer, ForeignKey("contractors.id", ondelete="CASCADE"), nullable=False, default=1)
     tender_id = Column(String(64), ForeignKey("tenders.id", ondelete="CASCADE"), nullable=False, unique=True)
     tender_title = Column(String(512), nullable=False, default="")
+    company_name = Column(String(255), nullable=False, default="")
+    contract_value = Column(Float, nullable=False, default=0.0)
     outcome = Column(String(64), nullable=False)
     ca_verified = Column(Boolean, nullable=False, default=False)
     notes = Column(Text, nullable=False, default="")
     assumptions_json = Column(Text, nullable=False, default="{}")
     scenario_json = Column(Text, nullable=False, default="{}")
+    tender_fields_json = Column(Text, nullable=False, default="[]")
+    data_readiness_json = Column(Text, nullable=False, default="{}")
     result_json = Column(Text, nullable=False, default="{}")
     saved_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow)
 
@@ -271,6 +311,12 @@ def _ensure_sqlite_columns(eng: Engine) -> None:
     if not str(eng.url).startswith("sqlite"):
         return
     migrations = {
+        "contractors": {
+            "contractor_type": "VARCHAR(128) NOT NULL DEFAULT ''",
+            "business_details_json": "TEXT NOT NULL DEFAULT '{}'",
+            "onboarding_completed": "BOOLEAN NOT NULL DEFAULT 0",
+            "onboarding_step": "INTEGER NOT NULL DEFAULT 1",
+        },
         "tenders": {
             "extraction_warning": "TEXT NOT NULL DEFAULT ''",
             "is_scanned": "BOOLEAN NOT NULL DEFAULT 0",
@@ -282,6 +328,13 @@ def _ensure_sqlite_columns(eng: Engine) -> None:
             "alternative_value_json": "TEXT NOT NULL DEFAULT 'null'",
             "alternative_display": "VARCHAR(512) NOT NULL DEFAULT ''",
             "is_derived": "BOOLEAN NOT NULL DEFAULT 0",
+        },
+        "decisions": {
+            "contractor_id": "INTEGER NOT NULL DEFAULT 1",
+            "company_name": "VARCHAR(255) NOT NULL DEFAULT ''",
+            "contract_value": "FLOAT NOT NULL DEFAULT 0.0",
+            "tender_fields_json": "TEXT NOT NULL DEFAULT '[]'",
+            "data_readiness_json": "TEXT NOT NULL DEFAULT '{}'",
         },
     }
     with eng.begin() as conn:
@@ -323,8 +376,8 @@ def ensure_default_contractor(db: Session) -> ContractorModel:
         contractor = ContractorModel(
             id=1,
             name=DEFAULT_CONTRACTOR_NAME,
-            gstin="07AABCS1429B1Z5",
-            city="Jaipur / New Delhi",
+            gstin="",
+            city="",
         )
         db.add(contractor)
         db.commit()

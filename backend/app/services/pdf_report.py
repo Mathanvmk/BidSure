@@ -133,7 +133,7 @@ def generate_decision_report_pdf(
     story: List[Any] = []
 
     # 1. Branded Header
-    contractor_name = contractor.get("name", "Sharma Constructions")
+    contractor_name = contractor.get("name", "My Company")
     tender_title = tender.get("title") or tender.get("filename") or "Tender Evaluation"
     generated_at = datetime.now(timezone.utc).strftime("%d %b %Y, %H:%M UTC")
     ca_verified = bool((decision or {}).get("ca_verified", False))

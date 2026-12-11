@@ -11,42 +11,13 @@ interface AssumptionFieldMeta {
 }
 
 const ASSUMPTION_FIELDS: AssumptionFieldMeta[] = [
-  {
-    key: 'client_payment_lag_days',
-    label: 'Client Payment Lag',
-    step: '1',
-    unit: 'days',
-  },
-  {
-    key: 'retention_release_months',
-    label: 'Retention Release Period',
-    step: '1',
-    unit: 'months',
-  },
-  {
-    key: 'monthly_cost_pct',
-    label: 'Monthly Project Cost Ratio',
-    step: '0.5',
-    unit: '%',
-  },
-  {
-    key: 'bg_margin_pct',
-    label: 'BG Cash Margin Blocked',
-    step: '1',
-    unit: '%',
-  },
-  {
-    key: 'bg_commission_pct',
-    label: 'BG Annual Commission',
-    step: '0.1',
-    unit: '%',
-  },
-  {
-    key: 'min_cash_buffer_pct',
-    label: 'Min Cash Buffer Floor',
-    step: '0.5',
-    unit: '%',
-  },
+  { key: 'client_payment_lag_days', label: 'Client Payment Lag', step: '1', unit: 'days' },
+  { key: 'overdue_collection_days', label: 'Overdue Bill Collection', step: '1', unit: 'days' },
+  { key: 'retention_release_months', label: 'Retention Release', step: '1', unit: 'months' },
+  { key: 'monthly_cost_pct', label: 'Monthly Project Cost Ratio', step: '0.5', unit: '%' },
+  { key: 'bg_margin_pct', label: 'BG Cash Margin Blocked', step: '1', unit: '%' },
+  { key: 'bg_commission_pct', label: 'BG Annual Commission', step: '0.1', unit: '%' },
+  { key: 'min_cash_buffer_pct', label: 'Minimum Cash Buffer', step: '0.5', unit: '%' },
 ]
 
 export function AssumptionsPanel({
@@ -55,23 +26,29 @@ export function AssumptionsPanel({
   onReset,
   onApply,
   loading = false,
+  bgMarginSource,
+  effectiveBgMarginPct,
+  derivedNotes,
 }: {
   assumptions: Assumptions
   onChange: (next: Assumptions) => void
   onReset: () => void
   onApply: () => void
   loading?: boolean
+  bgMarginSource?: string
+  effectiveBgMarginPct?: number
+  derivedNotes?: Record<string, string>
 }) {
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-3">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <div>
           <CardTitle className="flex items-center gap-2">
-            <SlidersHorizontal className="h-4 w-4 text-[#F7B04A]" />
-            Editable Financial Assumptions
+            <SlidersHorizontal className="h-4 w-4 text-[var(--accent)]" />
+            Financial Assumptions
           </CardTitle>
-          <p className="mt-0.5 text-xs text-[#9AA6D1]">
-            Fact vs Estimate tags clearly separate contract facts from working estimates
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            Contract facts and working estimates used by the simulation.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -86,18 +63,34 @@ export function AssumptionsPanel({
       </CardHeader>
       <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {ASSUMPTION_FIELDS.map((meta) => {
-          const rawVal = assumptions[meta.key]
-          const kind = assumptions.kinds?.[meta.key] ?? 'estimate'
+          const isBgFromRegister =
+            meta.key === 'bg_margin_pct' && bgMarginSource === 'from uploaded BG register'
+          const rawVal =
+            isBgFromRegister && effectiveBgMarginPct !== undefined
+              ? effectiveBgMarginPct
+              : (assumptions[meta.key] ?? 0)
+          const kind = isBgFromRegister
+            ? 'fact'
+            : (assumptions.kinds?.[meta.key] ?? 'estimate')
+          const note = derivedNotes?.[meta.key]
 
           return (
             <div
               key={meta.key}
-              className="rounded-xl border border-[#26305A] bg-[#0B1026]/70 p-3"
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60 p-3"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#E8ECFF]">{meta.label}</span>
+                <span className="text-xs font-medium text-[var(--text-primary)]">{meta.label}</span>
                 <FactEstimateBadge kind={kind} />
               </div>
+              {isBgFromRegister && (
+                <p className="mt-1 text-[10px] font-medium text-[var(--accent)]">
+                  from uploaded BG register
+                </p>
+              )}
+              {note && (
+                <p className="mt-1 text-[10px] font-medium text-[var(--text-secondary)]">{note}</p>
+              )}
               <div className="mt-2 flex items-center gap-2">
                 <Input
                   type="number"
@@ -112,7 +105,7 @@ export function AssumptionsPanel({
                   }}
                   className="tabular-nums"
                 />
-                <span className="shrink-0 text-xs text-[#9AA6D1]">{meta.unit}</span>
+                <span className="shrink-0 text-xs text-[var(--text-muted)]">{meta.unit}</span>
               </div>
             </div>
           )

@@ -21,6 +21,8 @@ from app.schemas import (
     BankFacilityOut,
     BankGuaranteeOut,
     BeforeAfterSummary,
+    CloseGapLever,
+    CloseGapResult,
     DecisionOutcome,
     FixItResponse,
     FixItSuggestion,
@@ -126,11 +128,13 @@ def _is_field_provided(
 def _aggregate_facilities(
     bank_facilities: list[BankFacilityOut],
     bank_guarantees: list[BankGuaranteeOut],
-) -> dict[str, float]:
+) -> dict[str, Any]:
     """Compute opening cash, CC/OD limits/usage, and BG limits/usage."""
     opening_cash = sum(f.cash_in_hand for f in bank_facilities)
+    cc_od_limit_provided = any(f.facility_type == "CC/OD" for f in bank_facilities)
     cc_od_limit = sum(f.limit_amount for f in bank_facilities if f.facility_type == "CC/OD")
     cc_od_used = sum(f.used_amount for f in bank_facilities if f.facility_type == "CC/OD")
+    bg_limit_provided = any(f.facility_type == "BG" for f in bank_facilities)
     bg_limit = sum(f.limit_amount for f in bank_facilities if f.facility_type == "BG")
     bg_used_facilities = sum(
         f.used_amount for f in bank_facilities if f.facility_type == "BG"
@@ -141,12 +145,41 @@ def _aggregate_facilities(
     bg_used = max(bg_used_facilities, active_bg_total)
     return {
         "opening_cash": opening_cash,
+        "cc_od_limit_provided": cc_od_limit_provided,
         "cc_od_limit": cc_od_limit,
         "cc_od_used": cc_od_used,
         "cc_od_headroom": max(0.0, cc_od_limit - cc_od_used),
         "bg_limit": bg_limit,
         "bg_used": bg_used,
+        "bg_limit_provided": bg_limit_provided,
     }
+
+
+def _resolve_effective_bg_margin_pct(
+    bank_guarantees: list[BankGuaranteeOut],
+    assumptions: Assumptions,
+) -> tuple[float, str]:
+    """Use weighted-average margin_pct from uploaded BG register when available unless manually overridden."""
+    from app.config import DEFAULT_ASSUMPTIONS
+
+    default_margin = float(DEFAULT_ASSUMPTIONS["bg_margin_pct"])
+    user_overrode = (
+        abs(assumptions.bg_margin_pct - default_margin) > 1e-6
+        or assumptions.kinds.get("bg_margin_pct") == "manual"
+    )
+    if user_overrode:
+        return round(assumptions.bg_margin_pct, 2), "manual override"
+
+    eligible = [bg for bg in bank_guarantees if bg.status.lower() == "active" and bg.amount > 0]
+    if not eligible:
+        eligible = [bg for bg in bank_guarantees if bg.amount > 0]
+    if eligible:
+        total_amt = sum(bg.amount for bg in eligible)
+        if total_amt > 0:
+            weighted = sum(bg.amount * bg.margin_pct for bg in eligible) / total_amt
+            return round(weighted, 2), "from uploaded BG register"
+
+    return round(assumptions.bg_margin_pct, 2), "default estimate"
 
 
 def _is_bill_included_in_horizon(
@@ -154,19 +187,26 @@ def _is_bill_included_in_horizon(
     client_payment_lag_days: int,
     delay_days: int,
     as_of_date: date,
-) -> tuple[bool, int]:
-    """Return (included, week_idx) for an unpaid, non-overdue RA bill landing in the 13-week horizon."""
-    if bill.paid_date is not None or bill.status.lower() in {"paid", "overdue", "disputed"}:
-        return False, -1
+    overdue_collection_days: int = 21,
+) -> tuple[bool, int, bool]:
+    """
+    Return (included, week_idx, is_overdue) for an unpaid RA bill landing in the 13-week horizon.
+    Overdue unpaid bills are treated as collectable after `overdue_collection_days` from `as_of_date`,
+    with `delay_days` applied on top (never creating extra inflow when delay increases).
+    """
+    if bill.paid_date is not None or bill.status.lower() in {"paid", "disputed"}:
+        return False, -1, False
     baseline_expected = bill.raised_date + timedelta(days=client_payment_lag_days)
-    if baseline_expected < as_of_date:
-        return False, -1
-    expected_date = baseline_expected + timedelta(days=delay_days)
+    is_overdue = bill.status.lower() == "overdue" or baseline_expected < as_of_date
+    if is_overdue:
+        expected_date = as_of_date + timedelta(days=overdue_collection_days + delay_days)
+    else:
+        expected_date = baseline_expected + timedelta(days=delay_days)
     delta_days = (expected_date - as_of_date).days
     horizon_days = PROJECTION_WEEKS * DAYS_PER_WEEK
     if 0 <= delta_days < horizon_days:
-        return True, delta_days // DAYS_PER_WEEK
-    return False, -1
+        return True, delta_days // DAYS_PER_WEEK, is_overdue
+    return False, -1, is_overdue
 
 
 def project_13_weeks(
@@ -181,6 +221,7 @@ def project_13_weeks(
 ) -> tuple[list[dict[str, Any]], float, int]:
     """Run deterministic 13-week cash flow projection with itemized per-week breakdown."""
     ra_by_proj_wk: list[dict[str, float]] = [{} for _ in range(PROJECTION_WEEKS)]
+    overdue_receipts_wk = [0.0] * PROJECTION_WEEKS
     retention_rel_wk = [0.0] * PROJECTION_WEEKS
     proj_cost_by_proj_wk: list[dict[str, float]] = [{} for _ in range(PROJECTION_WEEKS)]
     vendor_dues_wk = [0.0] * PROJECTION_WEEKS
@@ -192,21 +233,24 @@ def project_13_weeks(
     monthly_cost_ratio = assumptions.monthly_cost_pct / 100.0
     project_name_by_id = {p.id: p.name for p in projects}
 
-    # 1. Expected receipts from pending RA bills of existing projects
-    # Exclude already-overdue/disputed bills so increasing delay_days never creates artificial inflows
+    # 1. Expected receipts from pending & overdue RA bills of existing projects
     for bill in ra_bills:
-        included, week_idx = _is_bill_included_in_horizon(
+        included, week_idx, is_overdue = _is_bill_included_in_horizon(
             bill=bill,
             client_payment_lag_days=assumptions.client_payment_lag_days,
             delay_days=scenario.delay_days,
             as_of_date=as_of_date,
+            overdue_collection_days=assumptions.overdue_collection_days,
         )
         if included:
             net_receipt = bill.amount * max(0.0, 1.0 - bill.retention_pct / 100.0)
-            proj_label = project_name_by_id.get(bill.project_id) or bill.project_name or bill.project_id
-            ra_by_proj_wk[week_idx][proj_label] = (
-                ra_by_proj_wk[week_idx].get(proj_label, 0.0) + net_receipt
-            )
+            if is_overdue:
+                overdue_receipts_wk[week_idx] += net_receipt
+            else:
+                proj_label = project_name_by_id.get(bill.project_id) or bill.project_name or bill.project_id
+                ra_by_proj_wk[week_idx][proj_label] = (
+                    ra_by_proj_wk[week_idx].get(proj_label, 0.0) + net_receipt
+                )
 
     # 2. Retention money releases falling inside the 13-week horizon
     for proj in projects:
@@ -297,6 +341,7 @@ def project_13_weeks(
         week_open = cumulative
         ra_map = {k: round(v, 2) for k, v in ra_by_proj_wk[w].items()}
         ra_total = round(sum(ra_map.values()), 2)
+        overdue_rec = round(overdue_receipts_wk[w], 2)
         ret_rel = round(retention_rel_wk[w], 2)
         cost_map = {k: round(v, 2) for k, v in proj_cost_by_proj_wk[w].items()}
         cost_total = round(sum(cost_map.values()), 2)
@@ -304,7 +349,7 @@ def project_13_weeks(
         new_in = round(new_inflow_wk[w], 2)
         new_out = round(new_outflow_wk[w], 2)
 
-        inflow = round(ra_total + ret_rel + new_in, 2)
+        inflow = round(ra_total + overdue_rec + ret_rel + new_in, 2)
         outflow = round(cost_total + v_dues + new_out, 2)
         closing = round(week_open + inflow - outflow, 2)
         cumulative = closing
@@ -318,6 +363,7 @@ def project_13_weeks(
                 "week": w + 1,
                 "opening_cash": week_open,
                 "ra_receipts_total": ra_total,
+                "overdue_receipts": overdue_rec,
                 "ra_receipts_by_project": ra_map,
                 "retention_released": ret_rel,
                 "project_costs_total": cost_total,
@@ -392,25 +438,33 @@ def run_simulation(
     tender_fields: list[TenderField] | dict[str, Any] | None,
     assumptions: Assumptions | None = None,
     scenario: ScenarioParams | None = None,
+    include_close_gap: bool = True,
 ) -> SimulationResult:
     """Run full deterministic simulation and return structured BidSure decision result."""
     assumptions = assumptions or Assumptions()
     scenario = scenario or ScenarioParams()
     as_of_date = scenario.as_of_date or date.today()
 
+    effective_bg_margin_pct, bg_margin_source = _resolve_effective_bg_margin_pct(
+        bank_guarantees, assumptions
+    )
+    assumptions = assumptions.model_copy(update={"bg_margin_pct": effective_bg_margin_pct})
+
     tender_params, source_refs = extract_tender_params(tender_fields)
     fac = _aggregate_facilities(bank_facilities, bank_guarantees)
 
     opening_cash = fac["opening_cash"]
+    cc_od_limit_provided = bool(fac["cc_od_limit_provided"])
     cc_od_limit = fac["cc_od_limit"]
     cc_od_used = fac["cc_od_used"]
     cc_od_headroom = fac["cc_od_headroom"]
-    bg_limit = fac["bg_limit"]
-    bg_used = fac["bg_used"]
+    bg_limit = float(fac["bg_limit"])
+    bg_used = float(fac["bg_used"])
+    bg_limit_provided = bool(fac["bg_limit_provided"])
 
-    # Step 1: BG Headroom
+    # Step 1: BG Headroom (never compute negative headroom from a missing 0 limit)
     new_pbg_amount = tender_params["contract_value"] * (tender_params["pbg_pct"] / 100.0)
-    bg_headroom = round(bg_limit - bg_used - new_pbg_amount, 2)
+    bg_headroom = round(bg_limit - bg_used - new_pbg_amount, 2) if bg_limit_provided else 0.0
 
     # Step 2: 13-week projection without vs with new project
     baseline_rows, baseline_min_cash, _ = project_13_weeks(
@@ -465,7 +519,7 @@ def run_simulation(
     )
 
     outcome = _evaluate_outcome(
-        bg_headroom=bg_headroom,
+        bg_headroom=bg_headroom if bg_limit_provided else 0.0,
         bg_limit=bg_limit,
         bg_used=bg_used,
         tender_params=tender_params,
@@ -480,43 +534,114 @@ def run_simulation(
         scenario=scenario,
         as_of_date=as_of_date,
     )
+    if not cc_od_limit_provided or not bg_limit_provided:
+        outcome = "INCOMPLETE"
+
+    # Build rule-specific banner headline & subheadline
+    if not cc_od_limit_provided and not bg_limit_provided:
+        headline = "Assessment incomplete: CC/OD & BG limits missing"
+        subheadline = (
+            "Add your CC/OD working capital limit and BG facility limit in Projects & Data "
+            "to generate a complete recommendation."
+        )
+    elif not cc_od_limit_provided:
+        headline = "Assessment incomplete: CC/OD limit missing"
+        subheadline = (
+            "No CC/OD working capital limit record was found. Add your CC/OD limit in Projects & Data "
+            "to evaluate liquidity coverage."
+        )
+    elif not bg_limit_provided:
+        headline = "Assessment incomplete: BG limit missing"
+        subheadline = (
+            "No BG facility limit record was found. Add your BG limit in Projects & Data "
+            "to evaluate guarantee capacity alongside 13-week cash flow."
+        )
+    elif outcome == "PROCEED":
+        headline = "Proceed with Bid / LOA Acceptance"
+        subheadline = (
+            "BG headroom, CC/OD capacity, 20% safety buffer, and 60-day payment delay stress test all passed."
+        )
+    elif outcome == "DEFER":
+        if bg_headroom < 0 and peak_gap <= cc_od_headroom:
+            headline = f"Defer: BG headroom is negative by {_format_inr_short(abs(bg_headroom))}"
+            subheadline = (
+                f"Peak funding gap ({_format_inr_short(peak_gap)}) is within CC/OD headroom "
+                f"({_format_inr_short(cc_od_headroom)}), but active + new PBG exceeds your BG limit."
+            )
+        elif peak_gap > cc_od_headroom and bg_headroom >= 0:
+            headline = f"Defer: Peak funding gap exceeds CC/OD headroom by {_format_inr_short(peak_gap - cc_od_headroom)}"
+            subheadline = (
+                f"13-week peak funding gap ({_format_inr_short(peak_gap)}) exceeds available CC/OD headroom "
+                f"({_format_inr_short(cc_od_headroom)})."
+            )
+        else:
+            headline = (
+                f"Defer: Peak gap ({_format_inr_short(peak_gap)}) and BG shortfall "
+                f"({_format_inr_short(abs(bg_headroom))}) exceed limits"
+            )
+            subheadline = "Both CC/OD headroom and Bank Guarantee capacity are exceeded."
+    elif outcome == "RENEGOTIATE":
+        headline = f"Renegotiate: BG headroom is negative by {_format_inr_short(abs(bg_headroom))}"
+        subheadline = (
+            "Lowering PBG % (e.g. to 5%) brings guarantee requirements within your BG limit."
+        )
+    else:  # REASSESS
+        failing_parts: list[str] = []
+        if remaining_buffer < required_buffer:
+            failing_parts.append("20% CC/OD Safety Buffer")
+        if not stress_passed:
+            failing_parts.append("60-Day Payment Delay Stress Test")
+        failed_label = " & ".join(failing_parts) if failing_parts else "Working Capital Buffer"
+        headline = f"Reassess: {failed_label} below comfort threshold"
+        subheadline = (
+            f"Peak gap {_format_inr_short(peak_gap)} vs {_format_inr_short(cc_od_headroom)} CC/OD headroom; "
+            f"60-day delay stress gap {_format_inr_short(stress_peak_gap)}."
+        )
 
     # Rule checklist
     rules = [
         RuleResult(
             rule_id="bg_capacity",
             name="Bank Guarantee Headroom Check",
-            passed=bg_headroom >= 0,
+            passed=(bg_headroom >= 0) if bg_limit_provided else False,
             actual_value=bg_headroom,
             threshold_value=0.0,
             unit="INR",
             detail=(
-                f"BG limit {_format_inr_short(bg_limit)} - used {_format_inr_short(bg_used)} "
-                f"- new PBG {_format_inr_short(new_pbg_amount)} = {_format_inr_short(bg_headroom)}"
+                (
+                    f"BG limit {_format_inr_short(bg_limit)} - used {_format_inr_short(bg_used)} "
+                    f"- new PBG {_format_inr_short(new_pbg_amount)} = {_format_inr_short(bg_headroom)}"
+                )
+                if bg_limit_provided
+                else f"BG limit not provided — active BGs {_format_inr_short(bg_used)}, new PBG {_format_inr_short(new_pbg_amount)}"
             ),
         ),
         RuleResult(
             rule_id="cc_od_capacity",
             name="Peak Funding Gap vs CC/OD Headroom",
-            passed=peak_gap <= cc_od_headroom,
+            passed=(peak_gap <= cc_od_headroom) if cc_od_limit_provided else False,
             actual_value=peak_gap,
             threshold_value=cc_od_headroom,
             unit="INR",
             detail=(
                 f"Peak 13-week funding gap {_format_inr_short(peak_gap)} vs "
                 f"available CC/OD headroom {_format_inr_short(cc_od_headroom)}"
+                if cc_od_limit_provided
+                else "CC/OD limit not provided — add your working capital facility to evaluate liquidity"
             ),
         ),
         RuleResult(
             rule_id="cc_od_buffer",
             name="20% CC/OD Safety Buffer Check",
-            passed=remaining_buffer >= required_buffer,
+            passed=(remaining_buffer >= required_buffer) if cc_od_limit_provided else False,
             actual_value=remaining_buffer,
             threshold_value=required_buffer,
             unit="INR",
             detail=(
                 f"Remaining CC/OD buffer {_format_inr_short(remaining_buffer)} vs "
                 f"minimum 20% buffer {_format_inr_short(required_buffer)}"
+                if cc_od_limit_provided
+                else "CC/OD limit not provided — buffer check requires facility limit"
             ),
         ),
         RuleResult(
@@ -551,6 +676,7 @@ def run_simulation(
             with_project_outflow=w["outflow"],
             opening_cash=w["opening_cash"],
             ra_receipts_total=w["ra_receipts_total"],
+            overdue_receipts=w["overdue_receipts"],
             ra_receipts_by_project=w["ra_receipts_by_project"],
             retention_released=w["retention_released"],
             project_costs_total=w["project_costs_total"],
@@ -572,6 +698,7 @@ def run_simulation(
             client_payment_lag_days=assumptions.client_payment_lag_days,
             delay_days=scenario.delay_days,
             as_of_date=as_of_date,
+            overdue_collection_days=assumptions.overdue_collection_days,
         )[0]
     ]
     active_bgs = [bg for bg in bank_guarantees if bg.status.lower() == "active"]
@@ -596,6 +723,9 @@ def run_simulation(
         cc_od_headroom=round(cc_od_headroom, 2),
         bg_limit=round(bg_limit, 2),
         bg_used=round(bg_used, 2),
+        bg_limit_provided=bg_limit_provided,
+        effective_bg_margin_pct=effective_bg_margin_pct,
+        bg_margin_source=bg_margin_source,
     )
 
     before_after = BeforeAfterSummary(
@@ -689,11 +819,14 @@ def run_simulation(
             title="Week 1 Cash Lock-Up (EMD + BG Margin & Commission)",
             summary=(
                 f"Upfront Week 1 lock-up totals {_format_inr_short(tender_params['emd_amount'] + bg_margin_amt + bg_comm_amt)} "
-                f"(EMD {_format_inr_short(tender_params['emd_amount'])}, BG margin {_format_inr_short(bg_margin_amt)}, "
+                f"(EMD {_format_inr_short(tender_params['emd_amount'])}, "
+                f"BG margin {effective_bg_margin_pct:g}% = {_format_inr_short(bg_margin_amt)}, "
                 f"commission {_format_inr_short(bg_comm_amt)}) with {mob_adv_desc}."
             ),
             inputs={
                 "emd_amount": tender_params["emd_amount"],
+                "bg_margin_pct": effective_bg_margin_pct,
+                "bg_margin_source": bg_margin_source,
                 "bg_margin": bg_margin_amt,
                 "bg_commission": bg_comm_amt,
                 "mobilisation_advance_pct": mob_adv_val,
@@ -711,19 +844,39 @@ def run_simulation(
         ),
     ]
 
+    close_gap_result: CloseGapResult | None = None
+    if include_close_gap and outcome not in {"PROCEED", "INCOMPLETE"}:
+        close_gap_result = compute_close_gap(
+            projects=projects,
+            ra_bills=ra_bills,
+            bank_facilities=bank_facilities,
+            bank_guarantees=bank_guarantees,
+            tender_fields=tender_fields,
+            assumptions=assumptions,
+            scenario=scenario,
+            baseline_outcome=outcome,
+        )
+
     return SimulationResult(
         outcome=outcome,
+        headline=headline,
+        subheadline=subheadline,
         rules=rules,
         weekly_series=weekly_series,
         before_after=before_after,
         reasons=reasons,
         disclaimer=DECISION_DISCLAIMER,
         bg_headroom=bg_headroom,
+        bg_limit_provided=bg_limit_provided,
+        cc_od_limit_provided=cc_od_limit_provided,
         cc_od_headroom=round(cc_od_headroom, 2),
         remaining_cc_od_buffer=remaining_buffer,
         stress_peak_funding_gap=stress_peak_gap,
         stress_passed=stress_passed,
+        effective_bg_margin_pct=effective_bg_margin_pct,
+        bg_margin_source=bg_margin_source,
         inputs_used=inputs_used,
+        close_gap=close_gap_result,
     )
 
 
@@ -777,6 +930,7 @@ def find_max_safe_contract_value(
             tender_fields=mod_fields,
             assumptions=assumptions,
             scenario=scenario,
+            include_close_gap=False,
         )
 
     # Check if even ₹0 passes PROCEED (if existing business alone fails, max safe = 0)
@@ -848,6 +1002,7 @@ def run_fix_it(
         tender_fields=tender_fields,
         assumptions=assumptions,
         scenario=scenario,
+        include_close_gap=False,
     )
 
     if changes:
@@ -876,6 +1031,7 @@ def run_fix_it(
             tender_fields=mod_fields,
             assumptions=assumptions,
             scenario=scenario,
+            include_close_gap=False,
         )
         suggestions.append(
             FixItSuggestion(
@@ -890,4 +1046,373 @@ def run_fix_it(
     return FixItResponse(
         baseline_outcome=baseline_result.outcome,
         suggestions=suggestions,
+    )
+
+
+def with_facility_additions(
+    bank_facilities: list[BankFacilityOut],
+    additional_cc_od_limit: float = 0.0,
+    additional_bg_limit: float = 0.0,
+) -> list[BankFacilityOut]:
+    """Return a copy of bank_facilities with additional CC/OD or BG limit applied."""
+    updated = [copy.deepcopy(f) for f in bank_facilities]
+    if additional_cc_od_limit > 0:
+        cc_fac = next((f for f in updated if f.facility_type == "CC/OD"), None)
+        if cc_fac is not None:
+            cc_fac.limit_amount += additional_cc_od_limit
+        else:
+            updated.append(
+                BankFacilityOut(
+                    id="cc-od-extra",
+                    bank_name="Additional CC/OD Facility",
+                    facility_type="CC/OD",
+                    limit_amount=additional_cc_od_limit,
+                    used_amount=0.0,
+                    cash_in_hand=0.0,
+                )
+            )
+    if additional_bg_limit > 0:
+        bg_fac = next((f for f in updated if f.facility_type == "BG"), None)
+        if bg_fac is not None:
+            bg_fac.limit_amount += additional_bg_limit
+        else:
+            updated.append(
+                BankFacilityOut(
+                    id="bg-extra",
+                    bank_name="Additional BG Facility",
+                    facility_type="BG",
+                    limit_amount=additional_bg_limit,
+                    used_amount=0.0,
+                    cash_in_hand=0.0,
+                )
+            )
+    return updated
+
+
+def _describe_remaining_risks(res: SimulationResult, assumptions: Assumptions) -> str:
+    """Summarize remaining risks (especially 60-day delay stress & BG headroom) from a probe SimulationResult."""
+    stress_limit = res.cc_od_headroom * (1.0 - assumptions.min_cash_buffer_pct / 100.0)
+    stress_part = (
+        f"60-day delay stress: {'PASS' if res.stress_passed else 'FAIL'} "
+        f"(peak gap {_format_inr_short(res.stress_peak_funding_gap)} vs {_format_inr_short(stress_limit)} limit)"
+    )
+    if res.bg_headroom < 0:
+        return f"{stress_part}; BG shortfall of {_format_inr_short(abs(res.bg_headroom))} remains"
+    return stress_part
+
+
+def compute_close_gap(
+    projects: list[ProjectOut],
+    ra_bills: list[RABillOut],
+    bank_facilities: list[BankFacilityOut],
+    bank_guarantees: list[BankGuaranteeOut],
+    tender_fields: list[TenderField] | dict[str, Any] | None,
+    assumptions: Assumptions | None = None,
+    scenario: ScenarioParams | None = None,
+    baseline_outcome: DecisionOutcome | None = None,
+) -> CloseGapResult:
+    """
+    Deterministic search across 5 levers by re-running the financial engine (no formulas).
+    Runs only when outcome != PROCEED.
+    """
+    assumptions = assumptions or Assumptions()
+    scenario = scenario or ScenarioParams()
+    params, _ = extract_tender_params(tender_fields)
+
+    if baseline_outcome is None or True:
+        base_res = run_simulation(
+            projects=projects,
+            ra_bills=ra_bills,
+            bank_facilities=bank_facilities,
+            bank_guarantees=bank_guarantees,
+            tender_fields=tender_fields,
+            assumptions=assumptions,
+            scenario=scenario,
+            include_close_gap=False,
+        )
+        baseline_outcome = baseline_outcome or base_res.outcome
+    bg_shortfall_blocks = base_res.bg_limit_provided and base_res.bg_headroom < 0
+    if not base_res.bg_limit_provided:
+        blocking_rule = "Bank Guarantee Limit Missing (Assessment Incomplete)"
+    elif bg_shortfall_blocks:
+        blocking_rule = f"Bank Guarantee Headroom Check (shortfall {_format_inr_short(abs(base_res.bg_headroom))})"
+    else:
+        failed_rule = next((r for r in base_res.rules if not r.passed), None)
+        blocking_rule = failed_rule.name if failed_rule else "Working Capital Safety Buffer"
+
+    if baseline_outcome == "PROCEED":
+        return CloseGapResult(needed=False, baseline_outcome="PROCEED", blocking_rule="", levers=[])
+
+    def _probe(
+        tender_overrides: dict[str, Any] | None = None,
+        extra_cc_od: float = 0.0,
+        extra_bg: float = 0.0,
+    ) -> SimulationResult:
+        mod_fields = (
+            _with_modified_tender(tender_fields, tender_overrides)
+            if tender_overrides
+            else tender_fields
+        )
+        mod_facs = (
+            with_facility_additions(bank_facilities, extra_cc_od, extra_bg)
+            if (extra_cc_od > 0 or extra_bg > 0)
+            else bank_facilities
+        )
+        return run_simulation(
+            projects=projects,
+            ra_bills=ra_bills,
+            bank_facilities=mod_facs,
+            bank_guarantees=bank_guarantees,
+            tender_fields=mod_fields,
+            assumptions=assumptions,
+            scenario=scenario,
+            include_close_gap=False,
+        )
+
+    levers: list[CloseGapLever] = []
+
+    # 1. Minimum mobilisation advance % (search 0 to 20 in 0.5% steps)
+    curr_mob = float(params["mobilisation_advance_pct"])
+    found_mob: float | None = None
+    found_mob_res: SimulationResult | None = None
+    for step in range(0, 41):
+        cand_mob = step * 0.5
+        res = _probe({"mobilisation_advance_pct": cand_mob})
+        if res.outcome == "PROCEED":
+            found_mob = cand_mob
+            found_mob_res = res
+            break
+    if found_mob is not None and found_mob_res is not None:
+        levers.append(
+            CloseGapLever(
+                id="mobilisation_advance_pct",
+                lever="Minimum Mobilisation Advance",
+                current_value=curr_mob,
+                current_display=f"{curr_mob:g}%",
+                required_value=found_mob,
+                required_display=f"{found_mob:g}%",
+                resulting_outcome=found_mob_res.outcome,
+                sufficient=True,
+                status_label="sufficient on its own",
+                risks_that_remain=_describe_remaining_risks(found_mob_res, assumptions),
+                apply_changes={"mobilisation_advance_pct": found_mob},
+            )
+        )
+    else:
+        max_mob_res = _probe({"mobilisation_advance_pct": 20.0})
+        levers.append(
+            CloseGapLever(
+                id="mobilisation_advance_pct",
+                lever="Minimum Mobilisation Advance",
+                current_value=curr_mob,
+                current_display=f"{curr_mob:g}%",
+                required_value=20.0,
+                required_display=">20% (20% max tested)",
+                resulting_outcome=max_mob_res.outcome,
+                sufficient=False,
+                status_label="not enough on its own",
+                risks_that_remain=_describe_remaining_risks(max_mob_res, assumptions),
+                apply_changes={"mobilisation_advance_pct": 20.0},
+            )
+        )
+
+    # 2. Maximum payment term in days (search 120 down to 0 via binary search)
+    curr_terms = int(params["payment_terms_days"])
+    probe_0_terms = _probe({"payment_terms_days": 0})
+    if probe_0_terms.outcome != "PROCEED":
+        levers.append(
+            CloseGapLever(
+                id="payment_terms_days",
+                lever="Maximum Payment Terms",
+                current_value=float(curr_terms),
+                current_display=f"{curr_terms} days",
+                required_value=0.0,
+                required_display="0 days (still insufficient)",
+                resulting_outcome=probe_0_terms.outcome,
+                sufficient=False,
+                status_label="not enough on its own",
+                risks_that_remain=_describe_remaining_risks(probe_0_terms, assumptions),
+                apply_changes={"payment_terms_days": 0},
+            )
+        )
+    else:
+        lo_t, hi_t = 0, 120
+        best_t = 0
+        best_t_res = probe_0_terms
+        while lo_t <= hi_t:
+            mid_t = (lo_t + hi_t) // 2
+            res_t = _probe({"payment_terms_days": mid_t})
+            if res_t.outcome == "PROCEED":
+                best_t = mid_t
+                best_t_res = res_t
+                lo_t = mid_t + 1
+            else:
+                hi_t = mid_t - 1
+        levers.append(
+            CloseGapLever(
+                id="payment_terms_days",
+                lever="Maximum Payment Terms",
+                current_value=float(curr_terms),
+                current_display=f"{curr_terms} days",
+                required_value=float(best_t),
+                required_display=f"{best_t} days",
+                resulting_outcome=best_t_res.outcome,
+                sufficient=True,
+                status_label="sufficient on its own",
+                risks_that_remain=_describe_remaining_risks(best_t_res, assumptions),
+                apply_changes={"payment_terms_days": best_t},
+            )
+        )
+
+    # 3. Additional CC/OD limit needed (Rs) via binary search (nearest ₹1 Lakh)
+    fac = _aggregate_facilities(bank_facilities, bank_guarantees)
+    curr_cc_limit = fac["cc_od_limit"]
+    max_cc_probe = 500_000_000.0
+    probe_max_cc = _probe(extra_cc_od=max_cc_probe)
+    if probe_max_cc.outcome != "PROCEED":
+        levers.append(
+            CloseGapLever(
+                id="additional_cc_od_limit",
+                lever="Additional CC/OD Limit",
+                current_value=curr_cc_limit,
+                current_display=_format_inr_short(curr_cc_limit),
+                required_value=None,
+                required_display="Cannot resolve alone (e.g. BG limit binds)",
+                resulting_outcome=probe_max_cc.outcome,
+                sufficient=False,
+                status_label="not enough on its own",
+                risks_that_remain=_describe_remaining_risks(probe_max_cc, assumptions),
+                apply_changes={"additional_cc_od_limit": 10_000_000.0},
+            )
+        )
+    else:
+        lo_c, hi_c = 0.0, max_cc_probe
+        for _ in range(32):
+            mid_c = (lo_c + hi_c) / 2.0
+            if _probe(extra_cc_od=mid_c).outcome == "PROCEED":
+                hi_c = mid_c
+            else:
+                lo_c = mid_c
+        extra_cc = float(math.ceil(hi_c / 100_000.0) * 100_000)
+        res_cc = _probe(extra_cc_od=extra_cc)
+        levers.append(
+            CloseGapLever(
+                id="additional_cc_od_limit",
+                lever="Additional CC/OD Limit",
+                current_value=curr_cc_limit,
+                current_display=_format_inr_short(curr_cc_limit),
+                required_value=extra_cc,
+                required_display=f"+{_format_inr_short(extra_cc)} (to {_format_inr_short(curr_cc_limit + extra_cc)})",
+                resulting_outcome=res_cc.outcome,
+                sufficient=True,
+                status_label="sufficient on its own",
+                risks_that_remain=_describe_remaining_risks(res_cc, assumptions),
+                apply_changes={"additional_cc_od_limit": extra_cc},
+            )
+        )
+
+    # 4. Additional BG limit needed (Rs) via binary search (nearest ₹1 Lakh)
+    curr_bg_limit = fac["bg_limit"]
+    probe_0_bg = _probe(extra_bg=0.0)
+    if probe_0_bg.bg_headroom >= 0:
+        levers.append(
+            CloseGapLever(
+                id="additional_bg_limit",
+                lever="Additional BG Limit",
+                current_value=curr_bg_limit,
+                current_display=_format_inr_short(curr_bg_limit),
+                required_value=0.0,
+                required_display="₹0 (BG headroom already positive)",
+                resulting_outcome=probe_0_bg.outcome,
+                sufficient=False,
+                status_label="not enough on its own",
+                risks_that_remain=_describe_remaining_risks(probe_0_bg, assumptions),
+                apply_changes={"additional_bg_limit": 0.0},
+            )
+        )
+    else:
+        max_bg_probe = 500_000_000.0
+        lo_b, hi_b = 0.0, max_bg_probe
+        for _ in range(32):
+            mid_b = (lo_b + hi_b) / 2.0
+            if _probe(extra_bg=mid_b).bg_headroom >= 0:
+                hi_b = mid_b
+            else:
+                lo_b = mid_b
+        extra_bg = float(math.ceil(hi_b / 100_000.0) * 100_000)
+        res_bg = _probe(extra_bg=extra_bg)
+        bg_sufficient = res_bg.outcome == "PROCEED"
+        levers.append(
+            CloseGapLever(
+                id="additional_bg_limit",
+                lever="Additional BG Limit",
+                current_value=curr_bg_limit,
+                current_display=_format_inr_short(curr_bg_limit),
+                required_value=extra_bg,
+                required_display=f"+{_format_inr_short(extra_bg)} (to {_format_inr_short(curr_bg_limit + extra_bg)})",
+                resulting_outcome=res_bg.outcome,
+                sufficient=bg_sufficient,
+                status_label="sufficient on its own" if bg_sufficient else "not enough on its own",
+                risks_that_remain=_describe_remaining_risks(res_bg, assumptions),
+                apply_changes={"additional_bg_limit": extra_bg},
+            )
+        )
+
+    # 5. Combined option (mobilisation advance + shorter payment terms)
+    any_single_sufficient = any(l.sufficient for l in levers)
+    combined_candidates = [
+        (10.0, 30),
+        (15.0, 30),
+        (15.0, 15),
+        (20.0, 15),
+        (20.0, 0),
+    ]
+    chosen_combo: tuple[float, int, SimulationResult] | None = None
+    for c_mob, c_days in combined_candidates:
+        c_res = _probe({"mobilisation_advance_pct": c_mob, "payment_terms_days": c_days})
+        if c_res.outcome == "PROCEED":
+            chosen_combo = (c_mob, c_days, c_res)
+            break
+    if chosen_combo is None:
+        c_mob, c_days = combined_candidates[-1]
+        c_res = _probe({"mobilisation_advance_pct": c_mob, "payment_terms_days": c_days})
+        chosen_combo = (c_mob, c_days, c_res)
+
+    c_mob, c_days, c_res = chosen_combo
+    combo_ok = c_res.outcome == "PROCEED"
+    if not any_single_sufficient or combo_ok:
+        levers.append(
+            CloseGapLever(
+                id="combined_advance_and_terms",
+                lever="Combined: Mob Advance + Shorter Payment Terms",
+                current_value=curr_mob,
+                current_display=f"{curr_mob:g}% adv / {curr_terms}d terms",
+                required_value=c_mob,
+                required_display=f"{c_mob:g}% adv + {c_days}d terms",
+                resulting_outcome=c_res.outcome,
+                sufficient=combo_ok,
+                status_label="sufficient on its own" if combo_ok else "not enough on its own",
+                risks_that_remain=_describe_remaining_risks(c_res, assumptions),
+                apply_changes={"mobilisation_advance_pct": c_mob, "payment_terms_days": c_days},
+            )
+        )
+
+    # Post-process relevance labels & ordering:
+    # If BG shortfall is the blocking rule, put Additional BG Limit first and mark cash-only levers clearly.
+    for lv in levers:
+        if bg_shortfall_blocks and lv.id != "additional_bg_limit" and not lv.sufficient:
+            lv.status_label = "does not address the BG shortfall"
+        elif (not bg_shortfall_blocks) and lv.id == "additional_bg_limit" and not lv.sufficient:
+            lv.status_label = "does not address the cash gap"
+
+    if bg_shortfall_blocks:
+        levers.sort(key=lambda l: (0 if l.id == "additional_bg_limit" else 1, 0 if l.sufficient else 1))
+    else:
+        levers.sort(key=lambda l: (0 if l.sufficient else 1, 1 if l.id == "additional_bg_limit" else 0))
+
+    return CloseGapResult(
+        needed=True,
+        baseline_outcome=baseline_outcome,
+        blocking_rule=blocking_rule,
+        levers=levers,
     )

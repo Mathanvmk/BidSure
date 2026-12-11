@@ -24,8 +24,8 @@ export function SliderControl({
   return (
     <div className={cn('space-y-2', className)}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-[#E8ECFF]">{label}</span>
-        <span className="tabular-nums rounded-md border border-[#26305A] bg-[#0B1026] px-2.5 py-0.5 text-xs font-semibold text-[#F7B04A]">
+        <span className="text-sm font-medium text-[var(--text-primary)]">{label}</span>
+        <span className="tabular-nums rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)]">
           {value}
           {unit}
         </span>
@@ -37,9 +37,9 @@ export function SliderControl({
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[#0B1026] accent-[#F7B04A]"
+        className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[var(--bg-subtle)] accent-[var(--accent)]"
       />
-      <div className="flex items-center justify-between text-[11px] text-[#9AA6D1] tabular-nums">
+      <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)] tabular-nums">
         <span>
           {min}
           {unit}

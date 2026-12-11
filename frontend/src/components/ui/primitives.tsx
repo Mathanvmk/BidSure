@@ -3,24 +3,25 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F7B04A]/60 disabled:pointer-events-none disabled:opacity-45 cursor-pointer',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 disabled:pointer-events-none disabled:opacity-45 cursor-pointer active:scale-[0.99]',
   {
     variants: {
       variant: {
         primary:
-          'bg-[#F7B04A] text-[#0B1026] font-semibold hover:bg-[#f9be68] shadow-sm shadow-[#F7B04A]/15',
+          'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold hover:bg-[var(--accent-hover)] shadow-sm',
         secondary:
-          'bg-[#1A244D] text-[#E8ECFF] border border-[#26305A] hover:bg-[#223064] hover:border-[#364580]',
+          'bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] hover:border-[var(--border-strong)]',
         outline:
-          'border border-[#26305A] bg-transparent text-[#E8ECFF] hover:bg-[#172149]',
-        ghost: 'text-[#9AA6D1] hover:text-[#E8ECFF] hover:bg-[#172149]',
+          'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]',
+        ghost:
+          'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]',
         danger:
-          'bg-[#F87171]/15 text-[#F87171] border border-[#F87171]/30 hover:bg-[#F87171]/25',
+          'bg-[var(--status-defer-bg)] text-[var(--status-defer)] border border-[var(--status-defer-border)] hover:opacity-90',
       },
       size: {
         sm: 'h-8 px-3 text-xs',
         md: 'h-9 px-4 py-2',
-        lg: 'h-11 px-5 text-base',
+        lg: 'h-11 px-5 text-sm',
         icon: 'h-9 w-9',
       },
     },
@@ -52,8 +53,9 @@ export const Card = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
+    style={{ boxShadow: 'var(--shadow-card)' }}
     className={cn(
-      'rounded-xl border border-[#26305A] bg-[#121A3A] text-[#E8ECFF] shadow-lg shadow-black/20',
+      'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] transition-all duration-150',
       className
     )}
     {...props}
@@ -80,7 +82,7 @@ export const CardTitle = React.forwardRef<
   <h3
     ref={ref}
     className={cn(
-      'font-heading text-base font-semibold tracking-tight text-[#E8ECFF]',
+      'font-heading text-base font-semibold tracking-tight text-[var(--text-primary)]',
       className
     )}
     {...props}
@@ -103,7 +105,7 @@ export const Input = React.forwardRef<
   <input
     ref={ref}
     className={cn(
-      'flex h-9 w-full rounded-lg border border-[#26305A] bg-[#0B1026] px-3 py-1.5 text-sm text-[#E8ECFF] placeholder:text-[#9AA6D1]/50 focus:border-[#F7B04A] focus:outline-none focus:ring-1 focus:ring-[#F7B04A]/50 disabled:cursor-not-allowed disabled:opacity-50',
+      'flex h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20 disabled:cursor-not-allowed disabled:opacity-50',
       className
     )}
     {...props}
@@ -118,7 +120,7 @@ export const Select = React.forwardRef<
   <select
     ref={ref}
     className={cn(
-      'flex h-9 w-full rounded-lg border border-[#26305A] bg-[#0B1026] px-3 py-1.5 text-sm text-[#E8ECFF] focus:border-[#F7B04A] focus:outline-none focus:ring-1 focus:ring-[#F7B04A]/50 disabled:cursor-not-allowed disabled:opacity-50',
+      'flex h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20 disabled:cursor-not-allowed disabled:opacity-50',
       className
     )}
     {...props}
@@ -129,7 +131,7 @@ Select.displayName = 'Select'
 export function ProgressBar({
   value,
   max = 100,
-  colorClass = 'bg-[#F7B04A]',
+  colorClass = 'bg-[var(--accent)]',
   className,
 }: {
   value: number
@@ -141,7 +143,7 @@ export function ProgressBar({
   return (
     <div
       className={cn(
-        'h-2 w-full overflow-hidden rounded-full bg-[#0B1026] border border-[#26305A]/70',
+        'h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)]',
         className
       )}
     >
@@ -159,6 +161,7 @@ export function Dialog({
   title,
   description,
   children,
+  footer,
   maxWidthClass = 'max-w-xl',
 }: {
   open: boolean
@@ -166,38 +169,46 @@ export function Dialog({
   title: string
   description?: string
   children: React.ReactNode
+  footer?: React.ReactNode
   maxWidthClass?: string
 }) {
   if (!open) return null
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
     >
       <div
         className={cn(
-          'w-full rounded-xl border border-[#26305A] bg-[#121A3A] shadow-2xl',
+          'w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xl',
           maxWidthClass
         )}
       >
-        <div className="flex items-start justify-between border-b border-[#26305A] px-5 py-4">
+        <div className="flex items-start justify-between border-b border-[var(--border-subtle)] px-5 py-4">
           <div>
-            <h3 className="font-heading text-lg font-semibold text-[#E8ECFF]">{title}</h3>
+            <h3 className="font-heading text-lg font-semibold text-[var(--text-primary)]">
+              {title}
+            </h3>
             {description && (
-              <p className="mt-0.5 text-xs text-[#9AA6D1]">{description}</p>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">{description}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-[#9AA6D1] hover:bg-[#1A244D] hover:text-[#E8ECFF]"
+            className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
             aria-label="Close modal"
           >
             ✕
           </button>
         </div>
-        <div className="max-h-[78vh] overflow-y-auto p-5">{children}</div>
+        <div className="max-h-[72vh] overflow-y-auto p-5">{children}</div>
+        {footer && (
+          <div className="flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] px-5 py-3.5">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   )

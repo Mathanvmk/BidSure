@@ -1,14 +1,17 @@
 import {
   AlertItem,
   Assumptions,
+  AuthResponse,
   BankFacility,
   BankFacilityInput,
   BankGuarantee,
   BankGuaranteeInput,
+  CompanySettings,
   CsvMappingResponse,
   DashboardSummary,
   DecisionRecord,
   FixItResponse,
+  OnboardingState,
   Project,
   ProjectInput,
   RABill,
@@ -59,13 +62,49 @@ export class ApiError extends Error {
   }
 }
 
+const TOKEN_STORAGE_KEY = 'bidsure:session_token'
+
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY) || sessionStorage.getItem(TOKEN_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function setAuthToken(token: string | null, rememberMe = true): void {
+  try {
+    localStorage.removeItem(TOKEN_STORAGE_KEY)
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY)
+    if (token) {
+      if (rememberMe) {
+        localStorage.setItem(TOKEN_STORAGE_KEY, token)
+      } else {
+        sessionStorage.setItem(TOKEN_STORAGE_KEY, token)
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+let onUnauthorizedCallback: (() => void) | null = null
+export function setOnUnauthorized(cb: (() => void) | null): void {
+  onUnauthorizedCallback = cb
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`
   const isFormData = init?.body instanceof FormData
+  const token = getAuthToken()
+  const authHeaders: Record<string, string> = token
+    ? { Authorization: `Bearer ${token}` }
+    : {}
   const headers: HeadersInit = isFormData
-    ? { ...(init?.headers ?? {}) }
+    ? { ...authHeaders, ...(init?.headers ?? {}) }
     : {
         'Content-Type': 'application/json',
+        ...authHeaders,
         ...(init?.headers ?? {}),
       }
 
@@ -83,6 +122,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       const text = await res.text().catch(() => '')
       if (text) detail = text
     }
+    if (
+      res.status === 401 &&
+      !path.startsWith('/auth/login') &&
+      !path.startsWith('/auth/signup')
+    ) {
+      setAuthToken(null)
+      onUnauthorizedCallback?.()
+    }
     throw new ApiError(res.status, detail)
   }
 
@@ -95,12 +142,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function getTenderPdfUrl(tenderId: string): string {
   if (USE_MOCK) return ''
-  return `${API_BASE_URL}/tender/${encodeURIComponent(tenderId)}/pdf`
+  const token = getAuthToken()
+  const qs = token ? `?token=${encodeURIComponent(token)}` : ''
+  return `${API_BASE_URL}/tender/${encodeURIComponent(tenderId)}/pdf${qs}`
 }
 
 export function getReportPdfUrl(tenderId: string): string {
   if (USE_MOCK) return ''
-  return `${API_BASE_URL}/report/${encodeURIComponent(tenderId)}/pdf`
+  const token = getAuthToken()
+  const qs = token ? `?token=${encodeURIComponent(token)}` : ''
+  return `${API_BASE_URL}/report/${encodeURIComponent(tenderId)}/pdf${qs}`
 }
 
 export const apiClient = {
@@ -109,23 +160,111 @@ export const apiClient = {
     return request('/health')
   },
 
-  async loadSampleData(): Promise<{ message: string; loaded?: boolean }> {
+  async signup(payload: {
+    full_name: string
+    company_name: string
+    email: string
+    password: string
+  }): Promise<AuthResponse> {
+    return request('/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async login(payload: {
+    email: string
+    password: string
+    remember_me?: boolean
+  }): Promise<AuthResponse> {
+    return request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async logout(): Promise<{ logged_out: boolean }> {
+    return request('/auth/logout', { method: 'POST' })
+  },
+
+  async me(): Promise<AuthResponse> {
+    return request('/auth/me')
+  },
+
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    return request('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    })
+  },
+
+  async getOnboarding(): Promise<OnboardingState> {
+    return request('/onboarding')
+  },
+
+  async updateOnboarding(payload: {
+    company_name?: string
+    contractor_type?: string
+    gstin?: string
+    city?: string
+    business_details?: Record<string, unknown>
+    onboarding_step?: number
+    onboarding_completed?: boolean
+  }): Promise<OnboardingState> {
+    return request('/onboarding', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async getSettings(): Promise<CompanySettings> {
     if (USE_MOCK) {
-      memProjects = [...mockProjects]
-      memBills = [...mockRABills]
-      memFacilities = [...mockBankFacilities]
-      memBgs = [...mockBankGuarantees]
-      memSampleLoaded = true
-      return { message: 'Sample data loaded for Sharma Constructions' }
+      return { company_name: localStorage.getItem('bidsure:companyName') || 'My Company' }
     }
-    return request('/sample-data/load', { method: 'POST' })
+    return request('/settings')
+  },
+
+  async updateSettings(
+    companyNameOrPayload:
+      | string
+      | {
+          company_name: string
+          contractor_type?: string
+          gstin?: string
+          city?: string
+        }
+  ): Promise<CompanySettings> {
+    const payload =
+      typeof companyNameOrPayload === 'string'
+        ? { company_name: companyNameOrPayload }
+        : companyNameOrPayload
+    if (USE_MOCK) {
+      localStorage.setItem('bidsure:companyName', payload.company_name)
+      return payload
+    }
+    return request('/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async resetAllData(): Promise<{ reset: boolean; company_name: string }> {
+    if (USE_MOCK) {
+      memProjects = []
+      memBills = []
+      memFacilities = []
+      memBgs = []
+      memSampleLoaded = false
+      return { reset: true, company_name: 'My Company' }
+    }
+    return request('/data/reset', { method: 'POST' })
   },
 
   async getDashboard(): Promise<DashboardSummary> {
     if (USE_MOCK) {
       if (!memSampleLoaded && memProjects.length === 0) {
         return {
-          contractor_name: 'Sharma Constructions',
+          contractor_name: localStorage.getItem('bidsure:companyName') || 'My Company',
           cash_in_hand: 0,
           cc_od_limit: 0,
           cc_od_used: 0,
@@ -401,6 +540,8 @@ export const apiClient = {
     tender_fields?: TenderField[] | null
     scenario?: ScenarioParams
     assumptions?: Assumptions
+    additional_cc_od_limit?: number
+    additional_bg_limit?: number
   }): Promise<SimulationResult> {
     if (USE_MOCK) {
       return buildMockSimulation(
@@ -409,6 +550,23 @@ export const apiClient = {
       )
     }
     return request('/simulate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async simulateCloseGap(payload: {
+    tender_id?: string | null
+    tender_fields?: TenderField[] | null
+    scenario?: ScenarioParams
+    assumptions?: Assumptions
+    additional_cc_od_limit?: number
+    additional_bg_limit?: number
+  }): Promise<import('@/types/bidsure').CloseGapResult> {
+    if (USE_MOCK) {
+      return { needed: false, baseline_outcome: 'PROCEED', levers: [] }
+    }
+    return request('/simulate/close-gap', {
       method: 'POST',
       body: JSON.stringify(payload),
     })
@@ -448,7 +606,37 @@ export const apiClient = {
     })
   },
 
-  // Decision save & CA verification
+  // Decisions & snapshots
+  async listDecisions(params?: { outcome?: string; q?: string }): Promise<DecisionRecord[]> {
+    if (USE_MOCK) return [memDecision]
+    const qs = new URLSearchParams()
+    if (params?.outcome) qs.set('outcome', params.outcome)
+    if (params?.q) qs.set('q', params.q)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return request(`/decisions${suffix}`)
+  },
+
+  async getDecisionById(decisionId: string): Promise<DecisionRecord> {
+    if (USE_MOCK) return memDecision
+    return request(`/decisions/${encodeURIComponent(decisionId)}`)
+  },
+
+  async updateDecision(
+    decisionId: string,
+    payload: { notes?: string; ca_verified?: boolean }
+  ): Promise<DecisionRecord> {
+    return request(`/decisions/${encodeURIComponent(decisionId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async deleteDecision(decisionId: string): Promise<{ deleted: boolean; id: string }> {
+    return request(`/decisions/${encodeURIComponent(decisionId)}`, {
+      method: 'DELETE',
+    })
+  },
+
   async getDecision(tenderId: string): Promise<DecisionRecord> {
     if (USE_MOCK) return memDecision
     return request(`/decision/${encodeURIComponent(tenderId)}`)
@@ -486,8 +674,24 @@ export const apiClient = {
   },
 
   // Alerts
-  async getAlerts(): Promise<AlertItem[]> {
+  async getAlerts(includeDismissed = false): Promise<AlertItem[]> {
     if (USE_MOCK) return mockAlerts
-    return request('/alerts')
+    return request(`/alerts${includeDismissed ? '?include_dismissed=true' : ''}`)
+  },
+
+  async dismissAlert(alertKey: string): Promise<{ dismissed: boolean; alert_key: string }> {
+    return request(`/alerts/${encodeURIComponent(alertKey)}/dismiss`, {
+      method: 'POST',
+    })
+  },
+
+  async dismissAllAlerts(): Promise<{ dismissed_count: number }> {
+    return request('/alerts/dismiss-all', { method: 'POST' })
+  },
+
+  async restoreAlert(alertKey: string): Promise<{ restored: boolean; alert_key: string }> {
+    return request(`/alerts/${encodeURIComponent(alertKey)}/restore`, {
+      method: 'POST',
+    })
   },
 }

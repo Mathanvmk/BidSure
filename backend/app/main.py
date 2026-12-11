@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.db import get_upload_dir, init_db
-from app.routers import portfolio, tenders
+from app.routers import auth, portfolio, tenders
 from app.services.extractor import log_gemini_startup_status
 
 load_dotenv(override=False)
@@ -42,6 +42,7 @@ def create_app() -> FastAPI:
     upload_dir = get_upload_dir()
     app.mount("/uploads", StaticFiles(directory=str(upload_dir)), name="uploads")
 
+    app.include_router(auth.router, tags=["Authentication & Onboarding"])
     app.include_router(portfolio.router, tags=["Portfolio & Dashboard"])
     app.include_router(tenders.router, tags=["Tenders & Simulation"])
 

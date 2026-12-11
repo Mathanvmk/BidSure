@@ -546,6 +546,20 @@ def _values_disagree(field_name: str, val_a: Any, val_b: Any) -> bool:
         return str(val_a).strip().lower() != str(val_b).strip().lower()
 
 
+def _split_clauses(text: str) -> List[str]:
+    """Split PDF page text into clauses without breaking on 'Rs.', 'Cr.', 'No.', or '1.1'."""
+    if not text:
+        return []
+    raw_lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    joined = _normalize_ws(text)
+    # Split only on ';' or on '.' followed by space+uppercase when not preceded by common abbreviations or digits
+    sent_chunks = re.split(
+        r"(?<!\bRs)(?<!\bCr)(?<!\bNo)(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<!\bLtd)(?<!\bPvt)(?<!\d)\.\s+|;\s+",
+        joined,
+    )
+    return raw_lines + [c.strip() for c in sent_chunks if c.strip()]
+
+
 def cross_check_extract(pages: List[TenderPageText]) -> Dict[str, Dict[str, Any]]:
     """
     Deterministic regex + keyword second-opinion extractor over page-numbered PDF text.
@@ -558,7 +572,18 @@ def cross_check_extract(pages: List[TenderPageText]) -> Dict[str, Dict[str, Any]
         r"|([0-9][0-9,]*(?:\.[0-9]+)?\s*(?:Crores?|Cr\.?|Lakhs?|Lacs?))",
         re.IGNORECASE,
     )
+    emd_money_pat = re.compile(
+        r"(?:earnest\s+money(?:\s+deposit)?|emd|bid\s+security)[^₹RI0-9]{0,60}?"
+        r"(?:(?:₹|Rs\.?|INR)\s*([0-9][0-9,]*(?:\.[0-9]+)?(?:\s*(?:Crores?|Cr\.?|Lakhs?|Lacs?))?)"
+        r"|([0-9][0-9,]*(?:\.[0-9]+)?\s*(?:Crores?|Cr\.?|Lakhs?|Lacs?)))",
+        re.IGNORECASE,
+    )
     pct_pat = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*(?:%|percent|per cent)", re.IGNORECASE)
+    pbg_pct_pat = re.compile(
+        r"(?:performance\s+(?:bank\s+guarantee|security|guarantee)|pbg|security\s+deposit)"
+        r"[^%\n]{0,90}?([0-9]+(?:\.[0-9]+)?)\s*(?:%|percent|per\s+cent)",
+        re.IGNORECASE,
+    )
     days_pat = re.compile(
         r"(?:([0-9]+)|(?:[a-z\-]+\s*\(\s*([0-9]+)\s*\))|(thirty|forty[- ]five|sixty|ninety))\s*(?:calendar\s+|working\s+)?days",
         re.IGNORECASE,
@@ -578,17 +603,36 @@ def cross_check_extract(pages: List[TenderPageText]) -> Dict[str, Dict[str, Any]
     # Pass 1: Extract contract_value first (needed if PBG is stated only in INR and needs %)
     for page_obj in pages:
         pno = page_obj.page
-        text = _normalize_ws(page_obj.text)
-        sentences = re.split(r"(?<=[.;])\s+|\n+", page_obj.text or "")
-        for sent in sentences:
+        for sent in _split_clauses(page_obj.text or ""):
             s_clean = _normalize_ws(sent)
             if not s_clean:
                 continue
             low = s_clean.lower()
 
-            if "contract_value" not in found and any(
-                k in low for k in ("accepted contract value", "contract value", "accepted contract price", "contract price")
-            ) and ("pbg" not in low and "performance bank guarantee" not in low and "mobilisation advance" not in low):
+            if (
+                "contract_value" not in found
+                and any(
+                    k in low
+                    for k in (
+                        "accepted contract value",
+                        "contract value",
+                        "accepted contract price",
+                        "contract price",
+                    )
+                )
+                and not any(
+                    excl in low
+                    for excl in (
+                        "pbg",
+                        "performance bank guarantee",
+                        "performance security",
+                        "mobilisation advance",
+                        "liquidated damages",
+                        "% of the contract value",
+                        "% of contract value",
+                    )
+                )
+            ):
                 m = money_pat.search(s_clean)
                 if m:
                     val = parse_indian_money(m.group(1) or m.group(2))
@@ -600,10 +644,7 @@ def cross_check_extract(pages: List[TenderPageText]) -> Dict[str, Dict[str, Any]
     # Pass 2: Extract remaining fields with disambiguation
     for page_obj in pages:
         pno = page_obj.page
-        raw_lines = [ln.strip() for ln in (page_obj.text or "").splitlines() if ln.strip()]
-        # Build joined text & sentence chunks for multi-line clauses
-        joined_page = _normalize_ws(page_obj.text)
-        chunks = raw_lines + re.split(r"(?<=[.])\s+", joined_page)
+        chunks = _split_clauses(page_obj.text or "")
 
         for chunk in chunks:
             s_clean = _normalize_ws(chunk)
@@ -653,7 +694,7 @@ def cross_check_extract(pages: List[TenderPageText]) -> Dict[str, Dict[str, Any]
 
             # EMD
             if "emd_amount" not in found and any(k in low for k in ("earnest money", "emd", "bid security")):
-                m = money_pat.search(s_clean)
+                m = emd_money_pat.search(s_clean) or money_pat.search(s_clean)
                 if m:
                     val = parse_indian_money(m.group(1) or m.group(2))
                     if val is not None:
@@ -663,7 +704,7 @@ def cross_check_extract(pages: List[TenderPageText]) -> Dict[str, Dict[str, Any]
             if "pbg_pct" not in found and any(
                 k in low for k in ("performance bank guarantee", "performance security", "pbg", "security deposit")
             ):
-                mp = pct_pat.search(s_clean)
+                mp = pbg_pct_pat.search(s_clean) or pct_pat.search(s_clean)
                 if mp:
                     found["pbg_pct"] = {
                         "value": parse_percentage(mp.group(1)),

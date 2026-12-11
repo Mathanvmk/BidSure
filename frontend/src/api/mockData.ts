@@ -21,6 +21,7 @@ export const MANDATORY_DISCLAIMER =
 
 export const DEFAULT_ASSUMPTIONS: Assumptions = {
   client_payment_lag_days: 15,
+  overdue_collection_days: 21,
   retention_release_months: 12,
   monthly_cost_pct: 5.0,
   bg_margin_pct: 20.0,
@@ -28,9 +29,10 @@ export const DEFAULT_ASSUMPTIONS: Assumptions = {
   min_cash_buffer_pct: 5.0,
   kinds: {
     client_payment_lag_days: 'estimate',
+    overdue_collection_days: 'estimate',
     retention_release_months: 'fact',
     monthly_cost_pct: 'estimate',
-    bg_margin_pct: 'fact',
+    bg_margin_pct: 'estimate',
     bg_commission_pct: 'fact',
     min_cash_buffer_pct: 'estimate',
   },
@@ -234,7 +236,7 @@ export const mockBankGuarantees: BankGuarantee[] = [
 
 export function buildDashboardSummary(projects: Project[]): DashboardSummary {
   return {
-    contractor_name: 'Sharma Constructions',
+    contractor_name: 'My Company',
     cash_in_hand: 21500000,
     cc_od_limit: 55000000,
     cc_od_used: 37000000,

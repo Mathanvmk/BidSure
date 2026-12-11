@@ -1,4 +1,4 @@
 id,bank_name,facility_type,limit_amount,used_amount,cash_in_hand,interest_rate_pct
 fac-1,State Bank of India (SBI),CC/OD,35000000,30500000,8000000,10.25
-fac-2,HDFC Bank,CC/OD,20000000,6500000,3000000,10.75
+fac-2,HDFC Bank,CC/OD,20000000,3800000,3000000,10.75
 fac-3,State Bank of India (SBI),BG,50000000,26000000,0,1.5

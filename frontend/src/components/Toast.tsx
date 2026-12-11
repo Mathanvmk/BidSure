@@ -50,40 +50,41 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   : Info
           const borderColor =
             item.type === 'success'
-              ? 'border-[#34D399]/50'
+              ? 'border-[var(--status-proceed-border)]'
               : item.type === 'warning'
-                ? 'border-[#FBBF24]/50'
+                ? 'border-[var(--status-reassess-border)]'
                 : item.type === 'error'
-                  ? 'border-[#F87171]/50'
-                  : 'border-[#22D3EE]/50'
+                  ? 'border-[var(--status-defer-border)]'
+                  : 'border-[var(--accent)]/40'
           const iconColor =
             item.type === 'success'
-              ? 'text-[#34D399]'
+              ? 'text-[var(--status-proceed)]'
               : item.type === 'warning'
-                ? 'text-[#FBBF24]'
+                ? 'text-[var(--status-reassess)]'
                 : item.type === 'error'
-                  ? 'text-[#F87171]'
-                  : 'text-[#22D3EE]'
+                  ? 'text-[var(--status-defer)]'
+                  : 'text-[var(--accent)]'
 
           return (
             <div
               key={item.id}
+              style={{ boxShadow: 'var(--shadow-card)' }}
               className={cn(
-                'pointer-events-auto flex items-start gap-3 rounded-xl border bg-[#121A3A] p-3.5 shadow-xl shadow-black/40',
+                'pointer-events-auto flex items-start gap-3 rounded-2xl border bg-[var(--bg-surface)] p-3.5',
                 borderColor
               )}
             >
               <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', iconColor)} />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-[#E8ECFF]">{item.title}</p>
+                <p className="text-sm font-semibold text-[var(--text-primary)]">{item.title}</p>
                 {item.description && (
-                  <p className="mt-0.5 text-xs text-[#9AA6D1]">{item.description}</p>
+                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{item.description}</p>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => dismiss(item.id)}
-                className="text-[#9AA6D1] hover:text-[#E8ECFF]"
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 <X className="h-4 w-4" />
               </button>

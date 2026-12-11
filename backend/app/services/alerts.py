@@ -42,17 +42,20 @@ def compute_alerts(
                 if days_left < 0
                 else f"expires in {days_left} days"
             )
+            bg_label = bg.bg_number if bg.bg_number.upper().startswith("BG") else f"BG {bg.bg_number}"
             alerts.append(
                 AlertItem(
                     id=f"alert-bg-{bg.id}",
+                    key=f"bg_expiry:{bg.id}",
                     category="bg_expiry",
                     severity=severity,
-                    title=f"BG {bg.bg_number} {status_phrase}",
+                    title=f"{bg_label} {status_phrase}",
                     description=(
-                        f"Bank Guarantee {bg.bg_number} ({bg.bank_name}) for "
+                        f"{bg_label} ({bg.bank_name}) for "
                         f"{bg.project_name or 'project'} (₹{bg.amount:,.0f}) {status_phrase} "
-                        f"on {bg.expiry_date.isoformat()}. Renew or release to avoid invocation/margin lock."
+                        f"on {bg.expiry_date.isoformat()}."
                     ),
+                    recommended_action="Renew BG or apply for release to unblock margin cash.",
                     entity_type="bank_guarantees",
                     entity_id=bg.id,
                     metric_value=float(days_left),
@@ -70,14 +73,16 @@ def compute_alerts(
             alerts.append(
                 AlertItem(
                     id=f"alert-ra-{bill.id}",
+                    key=f"unpaid_ra_bill:{bill.id}",
                     category="unpaid_ra_bill",
                     severity="critical" if days_unpaid >= 65 else "warning",
                     title=f"RA Bill {bill.bill_number} unpaid for {days_unpaid} days",
                     description=(
                         f"{bill.bill_number} for {bill.project_name or bill.project_id} "
                         f"(₹{bill.amount:,.0f}) raised on {bill.raised_date.isoformat()} has been "
-                        f"unpaid for {days_unpaid} days (threshold: {UNPAID_RA_BILL_ALERT_DAYS} days)."
+                        f"unpaid for {days_unpaid} days."
                     ),
+                    recommended_action="Follow up with client billing team or record receipt if settled.",
                     entity_type="ra_bills",
                     entity_id=bill.id,
                     metric_value=float(days_unpaid),
@@ -97,6 +102,7 @@ def compute_alerts(
             alerts.append(
                 AlertItem(
                     id=f"alert-cc-{fac.id}",
+                    key=f"cc_od_utilization:{fac.id}",
                     category="cc_od_utilization",
                     severity="critical" if util_ratio >= 0.90 else "warning",
                     title=f"{fac.bank_name} CC/OD utilization at {pct}%",
@@ -104,6 +110,7 @@ def compute_alerts(
                         f"{fac.bank_name} CC/OD line is ₹{fac.used_amount:,.0f} used out of "
                         f"₹{fac.limit_amount:,.0f} sanctioned limit ({pct}% > 85% threshold)."
                     ),
+                    recommended_action="Collect pending receivables or request temporary limit enhancement.",
                     entity_type="bank_facilities",
                     entity_id=fac.id,
                     metric_value=pct,
@@ -120,6 +127,7 @@ def compute_alerts(
             alerts.append(
                 AlertItem(
                     id="alert-cc-aggregate",
+                    key="cc_od_utilization:aggregate",
                     category="cc_od_utilization",
                     severity="warning",
                     title=f"Aggregate CC/OD utilization at {pct}%",
@@ -127,6 +135,7 @@ def compute_alerts(
                         f"Combined CC/OD utilization is ₹{total_used:,.0f} of "
                         f"₹{total_limit:,.0f} ({pct}% > 85% threshold)."
                     ),
+                    recommended_action="Collect overdue RA bills or reduce peak working capital draw.",
                     entity_type="bank_facilities",
                     entity_id="aggregate",
                     metric_value=pct,
@@ -148,15 +157,16 @@ def compute_alerts(
             alerts.append(
                 AlertItem(
                     id=f"alert-ret-{proj.id}",
+                    key=f"retention_overdue:{proj.id}",
                     category="retention_overdue",
                     severity="warning",
                     title=f"Retention ₹{proj.retention_held:,.0f} overdue on {proj.name}",
                     description=(
                         f"Completed project '{proj.name}' ({proj.client_name}) ended on "
                         f"{proj.end_date.isoformat()} ({days_since_end} days ago). "
-                        f"Retention money of ₹{proj.retention_held:,.0f} is overdue for release "
-                        f"by ~{overdue_days} days past the {retention_release_months}-month DLP."
+                        f"Retention money of ₹{proj.retention_held:,.0f} is overdue for release."
                     ),
+                    recommended_action="Submit defect liability completion certificate to release retention.",
                     entity_type="projects",
                     entity_id=proj.id,
                     metric_value=proj.retention_held,

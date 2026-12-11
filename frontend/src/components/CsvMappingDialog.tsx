@@ -98,7 +98,7 @@ export function CsvMappingDialog({
       open={open}
       onClose={onClose}
       title={`Confirm Column Mapping — ${mappingData.filename}`}
-      description={`Detected ${mappingData.row_count} rows for ${mappingData.entity_type}. Fuzzy match scores from rapidfuzz are shown below.`}
+      description={`Detected ${mappingData.row_count} rows for ${mappingData.entity_type}.`}
       maxWidthClass="max-w-2xl"
     >
       <div className="space-y-4">
@@ -111,30 +111,30 @@ export function CsvMappingDialog({
                 className={cn(
                   'rounded-xl border p-3.5',
                   isLow
-                    ? 'border-[#FBBF24]/45 bg-[#FBBF24]/5'
-                    : 'border-[#26305A] bg-[#0B1026]/70'
+                    ? 'border-[var(--status-reassess-border)] bg-[var(--status-reassess-bg)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60'
                 )}
               >
                 <div className="grid gap-3 sm:grid-cols-[1fr_200px_110px] sm:items-center">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-heading text-sm font-semibold text-[#E8ECFF]">
+                      <span className="font-heading text-sm font-semibold text-[var(--text-primary)]">
                         {m.source_column}
                       </span>
                       {isLow ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#FBBF24]/15 px-2 py-0.5 text-[10px] font-semibold text-[#FBBF24]">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-reassess-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--status-reassess)]">
                           <AlertTriangle className="h-3 w-3" />
                           Confirm
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#34D399]/15 px-2 py-0.5 text-[10px] font-semibold text-[#34D399]">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-proceed-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--status-proceed)]">
                           <CheckCircle2 className="h-3 w-3" />
                           Matched
                         </span>
                       )}
                     </div>
                     {m.sample_values && m.sample_values.length > 0 && (
-                      <p className="mt-1 truncate text-xs text-[#9AA6D1]">
+                      <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">
                         Samples: {m.sample_values.slice(0, 2).join(', ')}
                       </p>
                     )}
@@ -162,10 +162,10 @@ export function CsvMappingDialog({
                       className={cn(
                         'text-xs font-semibold',
                         m.confidence >= 80
-                          ? 'text-[#34D399]'
+                          ? 'text-[var(--status-proceed)]'
                           : m.confidence >= 60
-                            ? 'text-[#FBBF24]'
-                            : 'text-[#F87171]'
+                            ? 'text-[var(--status-reassess)]'
+                            : 'text-[var(--status-defer)]'
                       )}
                     >
                       {Math.round(m.confidence)}% match
@@ -174,7 +174,7 @@ export function CsvMappingDialog({
                 </div>
 
                 {isLow && (
-                  <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-xs text-[#FBBF24]">
+                  <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-xs text-[var(--status-reassess)]">
                     <input
                       type="checkbox"
                       checked={confirmedLowScores[m.source_column] ?? false}
@@ -184,7 +184,7 @@ export function CsvMappingDialog({
                           [m.source_column]: e.target.checked,
                         }))
                       }
-                      className="h-3.5 w-3.5 accent-[#F7B04A]"
+                      className="h-3.5 w-3.5 accent-[var(--accent)]"
                     />
                     <span>Confirm mapping &ldquo;{m.source_column}&rdquo; to target field</span>
                   </label>
@@ -194,7 +194,7 @@ export function CsvMappingDialog({
           })}
         </div>
 
-        <div className="flex items-center justify-end gap-3 border-t border-[#26305A] pt-4">
+        <div className="flex items-center justify-end gap-3 border-t border-[var(--border-subtle)] pt-4">
           <Button variant="ghost" onClick={onClose} type="button">
             Cancel
           </Button>
