@@ -55,14 +55,15 @@ BidSure/
         ├── lib/auth.tsx                  # AuthProvider, useAuth, ProtectedRoute
         ├── lib/theme.ts                  # Light / Dark / System + Accent persistence
         ├── lib/verification.ts           # Strict 5-key-field Analyze gating & status transitions
+        ├── lib/decisionCopy.ts           # Plain-language verdicts, rule explanations & fix ranking
         ├── test/analyzeGating.test.tsx   # Vitest Analyze-gating test suite
         ├── pages/
         │   ├── LoginPage.tsx / SignupPage.tsx / ForgotPasswordPage.tsx
         │   ├── OnboardingPage.tsx        # 4-step guided setup for new contractors (CSV, PDF, manual)
-        │   ├── DashboardPage.tsx         # "Your Financial Position" KPIs, readiness, alerts, projects
+        │   ├── DashboardPage.tsx         # Overview: one position strip, alerts, recent decisions, projects
         │   ├── ProjectsDataPage.tsx      # Projects, Receivables, Payables, Bank Facilities, BG Register
         │   ├── NewProjectPage.tsx        # Guided tender PDF upload + split Human Verification Gate
-        │   ├── ResultsPage.tsx           # DecisionBanner, 13-week chart, sliders, close-gap, Fix-It, PDF export
+        │   ├── ResultsPage.tsx           # Verdict, 13-week cash graph, one recommended fix + plain "how we decided"
         │   ├── SavedDecisionsPage.tsx    # Searchable decision snapshots & CA notes
         │   ├── AlertsPage.tsx            # Dismiss/restore compliance & liquidity alerts
         │   └── SettingsPage.tsx          # Company profile, Light/Dark theme, Account, Data Reset
@@ -167,9 +168,10 @@ npm test
    - Click **Evaluate a new project** and upload `sample/LOA_New_Project_20Cr.pdf` (₹20 Cr NH-52 Six-Lane Elevated Corridor LOA).
    - Point out that verified clauses show verbatim page quotes (`Quote match: 100%`, clause labels, highlighted Page Text / PDF Preview) and **Analyze** enforces strict 5-key-field gating: editing any key field immediately locks **Analyze** with a clickable missing-items checklist until re-verified.
    - Click **Analyze**.
-3. **Deterministic Decision, How to Close the Gap & Fix-It Flip (0:55 – 1:35):**
-   - Show the **REASSESS** banner: Week 13 peak funding gap hits **₹1.67 Cr** against **₹2.07 Cr** CC/OD headroom (leaving less than the 20% safety buffer), with **₹63 L** locked upfront in Week 1 (₹20 L EMD + 20% BG margin ₹40 L + ₹3 L commission, 5% mob advance).
-   - Inspect **How to close the gap** (minimum mob advance %, max payment terms, additional CC/OD limit, additional BG limit, and remaining 60-day stress risks) and click **Apply and re-run** on a sufficient lever, or click **"Try 30-day payment terms"** / **"Try 5% PBG instead of 10%"** — watch the decision flip from **REASSESS → PROCEED** in real time.
+3. **Decision, Graph & Recommended Fix (0:55 – 1:35):**
+   - The report is deliberately short: a **verdict** in one sentence ("Possible, but your bank buffer gets too thin"), the **13-week cash graph** (with the amber 20% safety line and red CC/OD limit), and **one recommended fix** with a three-line justification (Problem · Why it works · Late payment).
+   - Click **Apply and show on graph** — the line lifts above the safety line and the verdict flips **REASSESS → PROCEED**. Use the **What if the client pays late?** toggle (On time / +30 / +60 / +90 days) to stress the plan.
+   - **How we decided** lists the four checks in plain words. Before/after numbers, cost overrun, assumptions and the week-by-week table sit in the collapsed **Full analysis** section.
 4. **CA Sign-Off, PDF Export & Guardrail Alerts (1:35 – 2:00):**
-   - Toggle **Mark verified by CA** and click **Export PDF Report** to generate a downloadable ReportLab Decision PDF.
+   - Tick **Verified by CA** and click **Export PDF** — the scenario on screen is saved first, so the PDF matches what you see.
    - Open **Alerts** to show proactive warnings: SBI BG expiring in **18d**, RA-05 unpaid for **68 days**, SBI CC/OD at **87.1%**, and **₹38 L** overdue retention.

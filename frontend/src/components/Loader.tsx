@@ -13,7 +13,7 @@ export function Loader({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-12 text-center',
+        'flex flex-col items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-12 text-center',
         className
       )}
     >

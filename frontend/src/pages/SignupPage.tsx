@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react'
-import { InteractiveDotBackdrop } from '@/components/InteractiveDotBackdrop'
+import { ArrowRight, CheckCircle2, Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { Button, Input } from '@/components/ui/primitives'
 import { useAuth } from '@/lib/auth'
 
@@ -59,17 +58,14 @@ export function SignupPage() {
 
   return (
     <div className="relative flex min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)]">
-      <InteractiveDotBackdrop />
 
       <div className="relative z-10 mx-auto grid w-full max-w-6xl grid-cols-1 lg:grid-cols-12">
         <div className="flex flex-col justify-center px-6 py-10 sm:px-12 lg:col-span-6">
           <div className="mx-auto w-full max-w-md space-y-6">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)] text-sm font-bold text-[var(--accent-fg)] shadow-sm">
-                B
-              </div>
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent)] text-white"><ShieldCheck className="h-4 w-4" /></div>
               <span className="text-lg font-semibold tracking-tight">
-                Bid<span className="text-[var(--accent)]">Sure</span>
+                BidSure
               </span>
             </div>
 
@@ -85,7 +81,7 @@ export function SignupPage() {
             {error && (
               <div
                 role="alert"
-                className="rounded-xl border border-[var(--status-defer-border)] bg-[var(--status-defer-bg)] px-4 py-3 text-sm text-[var(--status-defer)]"
+                className="rounded-lg border border-[var(--status-defer-border)] bg-[var(--status-defer-bg)] px-4 py-3 text-sm text-[var(--status-defer)]"
               >
                 {error}
               </div>

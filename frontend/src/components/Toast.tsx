@@ -70,7 +70,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               key={item.id}
               style={{ boxShadow: 'var(--shadow-card)' }}
               className={cn(
-                'pointer-events-auto flex items-start gap-3 rounded-2xl border bg-[var(--bg-surface)] p-3.5',
+                'pointer-events-auto flex items-start gap-3 rounded-xl border bg-[var(--bg-surface)] p-3.5',
                 borderColor
               )}
             >

@@ -40,7 +40,7 @@ const THEME_OPTIONS: Array<{ value: ThemeMode; label: string }> = [
 ]
 
 const ACCENT_OPTIONS: Array<{ value: AccentChoice; label: string; swatch: string }> = [
-  { value: 'blue', label: 'Blue', swatch: '#3157D5' },
+  { value: 'blue', label: 'Blue', swatch: '#0F62FE' },
   { value: 'emerald', label: 'Green', swatch: '#0F9D68' },
   { value: 'cyan', label: 'Cyan', swatch: '#0891B2' },
   { value: 'purple', label: 'Purple', swatch: '#5B4FE0' },
@@ -255,7 +255,7 @@ export function SettingsPage() {
         <CardContent className="space-y-4">
           <div>
             <p className="mb-2 text-xs font-medium text-[var(--text-secondary)]">Theme</p>
-            <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
+            <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
               {THEME_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
@@ -283,7 +283,7 @@ export function SettingsPage() {
                   type="button"
                   onClick={() => handleThemeChange(themeMode, opt.value)}
                   className={cn(
-                    'flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors',
+                    'flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
                     accent === opt.value
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
@@ -371,7 +371,7 @@ export function SettingsPage() {
         }
       >
         <div className="space-y-3">
-          <div className="flex items-start gap-2 rounded-xl border border-[var(--status-defer-border)] bg-[var(--status-defer-bg)] p-3 text-xs text-[var(--status-defer)]">
+          <div className="flex items-start gap-2 rounded-lg border border-[var(--status-defer-border)] bg-[var(--status-defer-bg)] p-3 text-xs text-[var(--status-defer)]">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>This action cannot be undone.</span>
           </div>

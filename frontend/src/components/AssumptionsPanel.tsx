@@ -77,7 +77,7 @@ export function AssumptionsPanel({
           return (
             <div
               key={meta.key}
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60 p-3"
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60 p-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[var(--text-primary)]">{meta.label}</span>

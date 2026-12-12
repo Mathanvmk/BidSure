@@ -1,10 +1,13 @@
-import { Building2, BellRing, Menu, LogOut, Sun, Moon } from 'lucide-react'
+import { Bell, Menu, LogOut, Sun, Moon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '@/api/client'
 import { useAuth } from '@/lib/auth'
-import { applyTheme, getSavedAccent, getSavedTheme } from '@/lib/theme'
+import { applyTheme, getSavedAccent, getSavedTheme, resolveThemeMode } from '@/lib/theme'
 import { useState } from 'react'
+
+const iconBtn =
+  'relative inline-flex h-9 w-9 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer'
 
 export function Topbar({
   alertsCount = 0,
@@ -19,7 +22,8 @@ export function Topbar({
     queryFn: () => apiClient.getSettings(),
   })
   const companyName = settings?.company_name || contractor?.name || 'My Company'
-  const [theme, setTheme] = useState(() => getSavedTheme())
+  // Resolve "system" to the actual theme so the toggle always flips what the user sees.
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => resolveThemeMode(getSavedTheme()))
 
   const toggleQuickTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark'
@@ -27,61 +31,70 @@ export function Topbar({
     applyTheme(next, getSavedAccent())
   }
 
+  const initials = (user?.full_name || companyName)
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('')
+
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-4 backdrop-blur md:px-6">
-      <div className="flex items-center gap-3">
+    <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 md:px-8">
+      <div className="flex min-w-0 items-center gap-3">
         {onOpenMobileNav && (
           <button
             type="button"
             onClick={onOpenMobileNav}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] lg:hidden"
+            className={`${iconBtn} lg:hidden`}
             aria-label="Open navigation"
           >
-            <Menu className="h-4 w-4" />
+            <Menu className="h-[18px] w-[18px]" />
           </button>
         )}
-        <div className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-1.5">
-          <Building2 className="h-4 w-4 text-[var(--accent)]" />
-          <span className="font-heading text-sm font-semibold text-[var(--text-primary)]">
-            {companyName}
-          </span>
-        </div>
+        <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
+          {companyName}
+        </span>
       </div>
 
-      <div className="flex items-center gap-2 md:gap-3">
+      <div className="flex items-center gap-1">
         <button
           type="button"
           onClick={toggleQuickTheme}
           title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+          className={iconBtn}
           aria-label="Toggle theme"
         >
-          {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          {theme === 'dark' ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
         </button>
 
-        <Link
-          to="/alerts"
-          className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-        >
-          <BellRing className="h-3.5 w-3.5 text-[var(--status-reassess)]" />
-          <span className="hidden sm:inline">Alerts</span>
+        <Link to="/alerts" className={iconBtn} aria-label={`Alerts (${alertsCount})`} title="Alerts">
+          <Bell className="h-[18px] w-[18px]" />
           {alertsCount > 0 && (
-            <span className="tabular-nums rounded-full bg-[var(--status-defer-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--status-defer)]">
+            <span className="absolute right-1 top-1 min-w-[16px] rounded-full bg-[var(--status-defer)] px-1 text-center text-[10px] font-semibold leading-4 text-white tabular-nums">
               {alertsCount}
             </span>
           )}
         </Link>
 
         {user && (
-          <button
-            type="button"
-            onClick={() => logout()}
-            title="Sign out"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Sign out</span>
-          </button>
+          <>
+            <span className="mx-2 hidden h-6 w-px bg-[var(--border-subtle)] sm:block" />
+            <span
+              className="hidden h-8 w-8 items-center justify-center rounded-full bg-[var(--accent-soft)] text-xs font-semibold text-[var(--accent)] sm:inline-flex"
+              title={user.full_name}
+            >
+              {initials || 'U'}
+            </span>
+            <button
+              type="button"
+              onClick={() => logout()}
+              title="Sign out"
+              aria-label="Sign out"
+              className={iconBtn}
+            >
+              <LogOut className="h-[18px] w-[18px]" />
+            </button>
+          </>
         )}
       </div>
     </header>

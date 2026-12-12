@@ -109,7 +109,7 @@ export function CsvMappingDialog({
               <div
                 key={m.source_column}
                 className={cn(
-                  'rounded-xl border p-3.5',
+                  'rounded-lg border p-3.5',
                   isLow
                     ? 'border-[var(--status-reassess-border)] bg-[var(--status-reassess-bg)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60'

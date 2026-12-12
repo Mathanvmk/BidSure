@@ -41,7 +41,7 @@ export function DataTable<T>({
     <div
       style={{ boxShadow: 'var(--shadow-card)' }}
       className={cn(
-        'overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]',
+        'overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]',
         className
       )}
     >

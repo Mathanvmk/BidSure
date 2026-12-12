@@ -22,8 +22,8 @@ export default {
         renegotiate: '#818CF8',
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
-        heading: ['Poppins', 'system-ui', 'sans-serif'],
+        sans: ['"Inter Variable"', 'Inter', 'system-ui', 'sans-serif'],
+        heading: ['"Inter Variable"', 'Inter', 'system-ui', 'sans-serif'],
       },
     },
   },

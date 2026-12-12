@@ -51,8 +51,13 @@ export function SavedDecisionsPage() {
 
   const requestedId = searchParams.get('id')
   useEffect(() => {
-    if (!requestedId || !decisionsQuery.data) return
-    const match = decisionsQuery.data.find((d) => d.id === requestedId)
+    if (!decisionsQuery.data) return
+    // Open the requested decision, or the most recent one so the detail pane is never blank.
+    const match = requestedId
+      ? decisionsQuery.data.find((d) => d.id === requestedId)
+      : selected
+        ? undefined
+        : decisionsQuery.data[0]
     if (match) {
       setSelected(match)
       setNoteDraft(match.notes || '')
@@ -175,7 +180,7 @@ export function SavedDecisionsPage() {
                     setSearchParams({ id: d.id })
                   }}
                   className={cn(
-                    'w-full rounded-2xl border p-4 text-left transition-all',
+                    'w-full rounded-xl border p-4 text-left transition-all',
                     active
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
@@ -239,7 +244,7 @@ export function SavedDecisionsPage() {
                   <StatusBadge status={selected.outcome} />
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
+                  <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
                     <p className="text-sm font-medium text-[var(--text-primary)]">
                       {selected.simulation_result.headline || selected.outcome}
                     </p>
@@ -251,19 +256,19 @@ export function SavedDecisionsPage() {
                   </div>
 
                   <div className="grid grid-cols-3 gap-3">
-                    <div className="rounded-xl border border-[var(--border-subtle)] p-3">
+                    <div className="rounded-lg border border-[var(--border-subtle)] p-3">
                       <p className="text-[11px] text-[var(--text-muted)]">Peak Gap</p>
                       <p className="mt-1 font-heading text-base font-semibold text-[var(--text-primary)] tabular-nums">
                         <CurrencyText value={selected.simulation_result.before_after.peak_funding_gap} />
                       </p>
                     </div>
-                    <div className="rounded-xl border border-[var(--border-subtle)] p-3">
+                    <div className="rounded-lg border border-[var(--border-subtle)] p-3">
                       <p className="text-[11px] text-[var(--text-muted)]">CC/OD Headroom</p>
                       <p className="mt-1 font-heading text-base font-semibold text-[var(--text-primary)] tabular-nums">
                         <CurrencyText value={selected.simulation_result.cc_od_headroom} />
                       </p>
                     </div>
-                    <div className="rounded-xl border border-[var(--border-subtle)] p-3">
+                    <div className="rounded-lg border border-[var(--border-subtle)] p-3">
                       <p className="text-[11px] text-[var(--text-muted)]">BG Headroom</p>
                       <p className="mt-1 font-heading text-base font-semibold text-[var(--text-primary)] tabular-nums">
                         <CurrencyText value={selected.simulation_result.bg_headroom} />
@@ -284,7 +289,7 @@ export function SavedDecisionsPage() {
                       value={noteDraft}
                       onChange={(e) => setNoteDraft(e.target.value)}
                       placeholder="Add internal review or CA notes..."
-                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                     />
                     <div className="mt-2 flex justify-end">
                       <Button

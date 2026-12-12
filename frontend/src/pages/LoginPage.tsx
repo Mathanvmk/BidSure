@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react'
-import { InteractiveDotBackdrop } from '@/components/InteractiveDotBackdrop'
 import { Button, Input } from '@/components/ui/primitives'
 import { useAuth } from '@/lib/auth'
 
@@ -42,17 +41,14 @@ export function LoginPage() {
 
   return (
     <div className="relative flex min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)]">
-      <InteractiveDotBackdrop />
 
       <div className="relative z-10 mx-auto grid w-full max-w-6xl grid-cols-1 lg:grid-cols-12">
         <div className="flex flex-col justify-center px-6 py-12 sm:px-12 lg:col-span-6">
           <div className="mx-auto w-full max-w-md space-y-8">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)] text-sm font-bold text-[var(--accent-fg)] shadow-sm">
-                B
-              </div>
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent)] text-white"><ShieldCheck className="h-4 w-4" /></div>
               <span className="text-lg font-semibold tracking-tight">
-                Bid<span className="text-[var(--accent)]">Sure</span>
+                BidSure
               </span>
             </div>
 
@@ -68,7 +64,7 @@ export function LoginPage() {
             {error && (
               <div
                 role="alert"
-                className="rounded-xl border border-[var(--status-defer-border)] bg-[var(--status-defer-bg)] px-4 py-3 text-sm text-[var(--status-defer)]"
+                className="rounded-lg border border-[var(--status-defer-border)] bg-[var(--status-defer-bg)] px-4 py-3 text-sm text-[var(--status-defer)]"
               >
                 {error}
               </div>
@@ -175,7 +171,7 @@ export function LoginPage() {
               AI reads your LOA terms, you verify every clause, and deterministic Python models your 13-week cash flow, CC/OD buffer, and BG headroom.
             </p>
 
-            <div className="mt-8 space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-page)] p-5">
+            <div className="mt-8 space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] p-5">
               <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
                 <span>13-Week Peak Funding Gap</span>
                 <span className="font-semibold text-[var(--text-primary)] tabular-nums">Tracked Weekly</span>

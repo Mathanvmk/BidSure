@@ -559,7 +559,7 @@ export function ProjectsDataPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]">
             <FileSpreadsheet className="h-4 w-4 text-[var(--accent)]" />
             <span>{importingCsv ? 'Parsing...' : 'Import CSV / Excel'}</span>
             <input
@@ -585,7 +585,7 @@ export function ProjectsDataPage() {
             type="button"
             onClick={() => setActiveTab(tab.key)}
             className={cn(
-              'rounded-xl px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer',
+              'rounded-lg px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer',
               activeTab === tab.key
                 ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                 : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -629,7 +629,7 @@ export function ProjectsDataPage() {
           )}
           {activeTab === 'payables' && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-sm">
+              <div className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-sm">
                 <span className="text-[var(--text-secondary)]">
                   Total Supplier &amp; Subcontractor Payables
                 </span>

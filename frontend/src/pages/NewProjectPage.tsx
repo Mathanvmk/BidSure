@@ -133,11 +133,19 @@ export function VerificationWorkspace({
   )
 
   const markRef = useRef<HTMLElement>(null)
+  const textPanelRef = useRef<HTMLDivElement>(null)
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({})
 
   useEffect(() => {
-    if (previewTab === 'text' && focusedQuote && markRef.current) {
-      markRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    // Scroll only the page-text panel. scrollIntoView() would also scroll the main
+    // window, which made the page jump past its header on load.
+    const mark = markRef.current
+    const panel = textPanelRef.current
+    if (previewTab === 'text' && focusedQuote && mark && panel) {
+      const markTop = mark.getBoundingClientRect().top - panel.getBoundingClientRect().top
+      const top = panel.scrollTop + markTop - panel.clientHeight / 2 + mark.offsetHeight / 2
+      if (typeof panel.scrollTo === 'function') panel.scrollTo({ top, behavior: 'smooth' })
+      else panel.scrollTop = top
     }
   }, [previewTab, activePage, focusedQuote])
 
@@ -218,7 +226,7 @@ export function VerificationWorkspace({
       {tender.extraction_warning && (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-2xl border border-[var(--status-defer-border)] bg-[var(--status-defer-bg)] px-4 py-3 text-sm text-[var(--text-primary)]"
+          className="flex items-start gap-3 rounded-xl border border-[var(--status-defer-border)] bg-[var(--status-defer-bg)] px-4 py-3 text-sm text-[var(--text-primary)]"
         >
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--status-defer)]" />
           <div>
@@ -235,7 +243,7 @@ export function VerificationWorkspace({
       )}
 
       {/* Header bar */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-card)] lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-card)] lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
@@ -287,7 +295,7 @@ export function VerificationWorkspace({
       {!gating.canAnalyze && (
         <div
           data-testid="analyze-gating-checklist"
-          className="rounded-2xl border border-[var(--status-reassess-border)] bg-[var(--status-reassess-bg)] px-4 py-3 text-xs text-[var(--status-reassess)]"
+          className="rounded-xl border border-[var(--status-reassess-border)] bg-[var(--status-reassess-bg)] px-4 py-3 text-xs text-[var(--status-reassess)]"
         >
           <p className="font-semibold">
             Resolve {gating.issues.length} item(s) to enable Analyze (click to jump):
@@ -374,7 +382,7 @@ export function VerificationWorkspace({
                 <iframe title="Tender PDF Preview" src={pdfUrl} className="h-full w-full border-0" />
               )
             ) : currentPageText.trim() ? (
-              <div className="h-full overflow-y-auto p-5">
+              <div ref={textPanelRef} className="h-full overflow-y-auto p-5">
                 <div className="mb-3 flex items-center justify-between text-xs text-[var(--text-muted)]">
                   <span>
                     Page {activePage} of {tender.page_count}
@@ -423,7 +431,7 @@ export function VerificationWorkspace({
           </div>
 
           {optionalFields.length > 0 && (
-            <details open className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5">
+            <details open className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5">
               <summary className="cursor-pointer select-none text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                 Additional Contract Terms ({optionalFields.length})
               </summary>

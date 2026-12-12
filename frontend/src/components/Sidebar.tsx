@@ -37,19 +37,16 @@ export function Sidebar({
   ]
 
   const sidebarContent = (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+    <aside className="flex h-full w-60 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]">
       {/* Brand */}
-      <div className="flex h-16 items-center justify-between border-b border-[var(--border-subtle)] px-5">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
-            <ShieldCheck className="h-5 w-5" />
+      <div className="flex h-14 items-center justify-between px-5">
+        <div className="flex items-center gap-2">
+          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--accent)] text-white">
+            <ShieldCheck className="h-4 w-4" />
           </div>
-          <div>
-            <span className="font-heading text-lg font-bold tracking-tight text-[var(--text-primary)]">
-              Bid<span className="text-[var(--accent)]">Sure</span>
-            </span>
-            <p className="text-[11px] text-[var(--text-muted)]">Commit with clarity</p>
-          </div>
+          <span className="font-heading text-[17px] font-semibold tracking-tight text-[var(--text-primary)]">
+            BidSure
+          </span>
         </div>
         {onCloseMobile && (
           <button
@@ -64,7 +61,7 @@ export function Sidebar({
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-3" aria-label="Main">
         {navItems.map((item) => {
           const Icon = item.icon
           return (
@@ -75,19 +72,19 @@ export function Sidebar({
               onClick={onCloseMobile}
               className={({ isActive }) =>
                 cn(
-                  'flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150',
+                  'relative flex items-center justify-between rounded-md px-3 py-2 text-[13.5px] font-medium transition-colors duration-150',
                   isActive
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                    ? 'bg-[var(--bg-subtle)] text-[var(--text-primary)] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-full before:bg-[var(--accent)]'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
                 )
               }
             >
               <span className="flex items-center gap-3">
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className="h-[18px] w-[18px] shrink-0 opacity-80" />
                 <span>{item.label}</span>
               </span>
               {item.badge !== undefined && item.badge > 0 && (
-                <span className="tabular-nums rounded-full bg-[var(--status-defer-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--status-defer)]">
+                <span className="tabular-nums min-w-[20px] rounded-full bg-[var(--status-defer)] px-1.5 py-px text-center text-[11px] font-semibold text-white">
                   {item.badge}
                 </span>
               )}
@@ -97,13 +94,10 @@ export function Sidebar({
       </nav>
 
       {/* Footer */}
-      <div className="border-t border-[var(--border-subtle)] p-4">
-        <div className="rounded-xl bg-[var(--bg-subtle)] p-3">
-          <p className="text-xs font-semibold text-[var(--text-primary)]">Deterministic Engine</p>
-          <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-            AI extracts clauses. Python runs the math.
-          </p>
-        </div>
+      <div className="border-t border-[var(--border-subtle)] px-5 py-4">
+        <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+          AI reads the contract. A deterministic engine does the math.
+        </p>
       </div>
     </aside>
   )

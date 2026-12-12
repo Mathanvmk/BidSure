@@ -1,8 +1,7 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, CheckCircle2 } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, ShieldCheck } from 'lucide-react'
 import { apiClient } from '@/api/client'
-import { InteractiveDotBackdrop } from '@/components/InteractiveDotBackdrop'
 import { Button, Input } from '@/components/ui/primitives'
 
 export function ForgotPasswordPage() {
@@ -32,14 +31,11 @@ export function ForgotPasswordPage() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-[var(--bg-page)] px-4 py-12 text-[var(--text-primary)]">
-      <InteractiveDotBackdrop />
       <div className="relative z-10 w-full max-w-md rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 shadow-sm">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent)] text-sm font-bold text-[var(--accent-fg)]">
-            B
-          </div>
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent)] text-white"><ShieldCheck className="h-4 w-4" /></div>
           <span className="text-base font-semibold tracking-tight">
-            Bid<span className="text-[var(--accent)]">Sure</span>
+            BidSure
           </span>
         </div>
 
@@ -49,13 +45,13 @@ export function ForgotPasswordPage() {
         </p>
 
         {error && (
-          <div className="mt-4 rounded-xl border border-[var(--status-defer-border)] bg-[var(--status-defer-bg)] px-4 py-3 text-sm text-[var(--status-defer)]">
+          <div className="mt-4 rounded-lg border border-[var(--status-defer-border)] bg-[var(--status-defer-bg)] px-4 py-3 text-sm text-[var(--status-defer)]">
             {error}
           </div>
         )}
 
         {message ? (
-          <div className="mt-5 rounded-xl border border-[var(--status-proceed-border)] bg-[var(--status-proceed-bg)] p-4 text-sm text-[var(--text-primary)]">
+          <div className="mt-5 rounded-lg border border-[var(--status-proceed-border)] bg-[var(--status-proceed-bg)] p-4 text-sm text-[var(--text-primary)]">
             <div className="flex items-center gap-2 font-medium text-[var(--status-proceed)]">
               <CheckCircle2 className="h-4 w-4" />
               Request recorded

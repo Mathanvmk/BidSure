@@ -13,7 +13,7 @@ export function InputsUsedPanel({ inputsUsed }: { inputsUsed: InputsUsedSummary 
         </p>
       </CardHeader>
       <CardContent className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-4">
+        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-4">
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
             <span className="font-medium">Ongoing Projects</span>
             <FolderKanban className="h-4 w-4 text-[var(--accent)]" />
@@ -37,7 +37,7 @@ export function InputsUsedPanel({ inputsUsed }: { inputsUsed: InputsUsedSummary 
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-4">
+        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-4">
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
             <span className="font-medium">RA Bills Included</span>
             <ReceiptIndianRupee className="h-4 w-4 text-[var(--accent)]" />
@@ -66,7 +66,7 @@ export function InputsUsedPanel({ inputsUsed }: { inputsUsed: InputsUsedSummary 
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-4">
+        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-4">
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
             <span className="font-medium">Active BGs Included</span>
             <Shield className="h-4 w-4 text-[var(--status-renegotiate)]" />
@@ -95,7 +95,7 @@ export function InputsUsedPanel({ inputsUsed }: { inputsUsed: InputsUsedSummary 
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-4">
+        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-4">
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
             <span className="font-medium">Cash &amp; Bank Limits</span>
             <Landmark className="h-4 w-4 text-[var(--status-proceed)]" />

@@ -42,7 +42,7 @@ export function BeforeAfterCard({ metrics }: { metrics: BeforeAfterSummary }) {
         {rows.map((row) => (
           <div
             key={row.label}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 px-4 py-3"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 px-4 py-3"
           >
             <p className="text-xs font-medium text-[var(--text-secondary)]">{row.label}</p>
             <div className="flex items-center gap-2 text-sm font-semibold tabular-nums">

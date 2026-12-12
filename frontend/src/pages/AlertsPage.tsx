@@ -162,7 +162,7 @@ export function AlertsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)]">
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)]">
             <input
               type="checkbox"
               checked={showDismissed}
@@ -192,7 +192,7 @@ export function AlertsPage() {
           }
         />
       ) : (
-        <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]">
+        <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]">
           {list.map((alert) => {
             const style = SEVERITY_STYLE[alert.severity] ?? SEVERITY_STYLE.warning
             const Icon = getCategoryIcon(alert.category)
@@ -209,7 +209,7 @@ export function AlertsPage() {
                 <div className="flex items-start gap-3.5">
                   <div
                     className={cn(
-                      'mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border',
+                      'mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border',
                       style.border,
                       style.bg
                     )}

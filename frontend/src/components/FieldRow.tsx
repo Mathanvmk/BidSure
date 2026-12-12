@@ -72,9 +72,8 @@ export function FieldRow({
     <div
       id={`field-row-${field.field_name}`}
       data-testid={`field-row-${field.field_name}`}
-      style={{ boxShadow: 'var(--shadow-card)' }}
       className={cn(
-        'rounded-2xl border p-4 transition-all',
+        'rounded-lg border p-4 transition-colors',
         isHighlighted
           ? 'border-[var(--accent)] bg-[var(--bg-surface)] ring-2 ring-[var(--accent)]/20'
           : status === 'needs_review' && !field.verified
@@ -82,27 +81,16 @@ export function FieldRow({
             : status === 'edited_needs_verify' && !field.verified
               ? 'border-[var(--status-reassess-border)] bg-[var(--status-reassess-bg)]'
               : field.verified
-                ? 'border-[var(--status-proceed-border)] bg-[var(--bg-surface)]'
+                ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
                 : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-heading text-sm font-semibold text-[var(--text-primary)]">
-            {label}
-          </span>
-          {isKey ? (
-            <span className="rounded-md border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-              Key field
-            </span>
-          ) : (
-            (isEmpty || !field.verified) && (
-              <span className="rounded-md bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
-                not provided
-              </span>
-            )
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-sm font-semibold text-[var(--text-primary)]">{label}</span>
+          {!isKey && (isEmpty || !field.verified) && (
+            <span className="text-[11px] text-[var(--text-muted)]">optional</span>
           )}
-          <FactEstimateBadge kind={effectiveKind} />
           <span
             className={cn(
               'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium',
@@ -112,16 +100,18 @@ export function FieldRow({
             <BadgeIcon className="h-3 w-3" />
             {badgeMeta.text}
           </span>
+          {/* "Fact" is the default; only flag values that are estimates. */}
+          {effectiveKind !== 'fact' && <FactEstimateBadge kind={effectiveKind} />}
         </div>
 
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--status-proceed)]">
+        <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap text-xs font-medium text-[var(--text-primary)]">
           <input
             type="checkbox"
             aria-label={`Verify ${label}`}
             checked={field.verified}
             disabled={Boolean(rangeError) || (isKey && isEmpty)}
             onChange={(e) => onToggleVerify(field.field_name, e.target.checked)}
-            className="h-3.5 w-3.5 rounded border-[var(--border-strong)] accent-[var(--status-proceed)]"
+            className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--status-proceed)]"
           />
           <span>{field.verified ? 'Verified' : 'Verify'}</span>
         </label>
@@ -189,7 +179,7 @@ export function FieldRow({
           <button
             type="button"
             onClick={() => onFocusQuote?.(field)}
-            className="group flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 px-3 py-2 text-left transition-colors hover:border-[var(--accent)]/50 cursor-pointer"
+            className="group flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 px-3 py-2 text-left transition-colors hover:border-[var(--accent)]/50 cursor-pointer"
           >
             <FileSearch className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
             <div className="min-w-0 flex-1">
@@ -208,7 +198,7 @@ export function FieldRow({
             </div>
           </button>
         ) : (
-          <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-3 py-2 text-xs text-[var(--text-muted)]">
+          <div className="rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-3 py-2 text-xs text-[var(--text-muted)]">
             <div className="flex items-center justify-between gap-2">
               <span>No matching quote extracted</span>
               <span className="tabular-nums">Quote match: 0%</span>

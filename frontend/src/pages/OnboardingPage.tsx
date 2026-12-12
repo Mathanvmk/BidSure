@@ -301,7 +301,7 @@ export function OnboardingPage() {
               key={s.id}
               type="button"
               onClick={() => setStep(s.id)}
-              className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-xs font-medium transition-colors ${
+              className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left text-xs font-medium transition-colors ${
                 active
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                   : done
@@ -587,7 +587,7 @@ export function OnboardingPage() {
                     <option value="ra_bills">RA Bills / Receivables</option>
                   </Select>
                 </div>
-                <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] p-8 text-center hover:border-[var(--accent)]">
+                <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] p-8 text-center hover:border-[var(--accent)]">
                   <Upload className="h-6 w-6 text-[var(--accent)]" />
                   <span className="mt-2 text-sm font-medium text-[var(--text-primary)]">
                     {csvUploading ? 'Reading spreadsheet...' : 'Choose .csv or .xlsx file'}
@@ -612,7 +612,7 @@ export function OnboardingPage() {
                 <CardTitle>Upload Tender / LOA PDF Document</CardTitle>
               </CardHeader>
               <CardContent>
-                <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] p-8 text-center hover:border-[var(--accent)]">
+                <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] p-8 text-center hover:border-[var(--accent)]">
                   <FileText className="h-6 w-6 text-[var(--accent)]" />
                   <span className="mt-2 text-sm font-medium text-[var(--text-primary)]">
                     {pdfUploading ? 'Reading PDF...' : 'Upload Offer Letter or Tender PDF'}
@@ -653,7 +653,7 @@ export function OnboardingPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)]">
+            <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)]">
               {ob.verification_items.map((item) => (
                 <div
                   key={item.key}
@@ -728,7 +728,7 @@ export function OnboardingPage() {
             })()}
 
             {ob.ready_to_evaluate ? (
-              <div className="rounded-2xl border border-[var(--status-proceed-border)] bg-[var(--status-proceed-bg)] p-4 text-sm">
+              <div className="rounded-xl border border-[var(--status-proceed-border)] bg-[var(--status-proceed-bg)] p-4 text-sm">
                 <div className="flex items-center gap-2 font-semibold text-[var(--status-proceed)]">
                   <CheckCircle2 className="h-4 w-4" />
                   Ready to evaluate a new project
@@ -738,7 +738,7 @@ export function OnboardingPage() {
                 </p>
               </div>
             ) : (
-              <div className="rounded-2xl border border-[var(--status-reassess-border)] bg-[var(--status-reassess-bg)] p-4 text-sm">
+              <div className="rounded-xl border border-[var(--status-reassess-border)] bg-[var(--status-reassess-bg)] p-4 text-sm">
                 <div className="flex items-center gap-2 font-semibold text-[var(--status-reassess)]">
                   <AlertTriangle className="h-4 w-4" />
                   Missing critical details — evaluations will show INCOMPLETE

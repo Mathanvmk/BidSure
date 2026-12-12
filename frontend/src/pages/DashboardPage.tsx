@@ -1,41 +1,23 @@
-import { useState } from 'react'
+import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
-  Bell,
   CheckCircle2,
   Clock,
-  FileCheck2,
   FileSpreadsheet,
   FileText,
-  Info,
-  Landmark,
   Lock,
   Plus,
-  ReceiptIndianRupee,
-  Shield,
-  Wallet,
 } from 'lucide-react'
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 import { apiClient, ApiError } from '@/api/client'
 import { CurrencyText } from '@/components/CurrencyText'
 import { CsvMappingDialog } from '@/components/CsvMappingDialog'
 import { DataTable, type ColumnDef } from '@/components/DataTable'
 import { EmptyState } from '@/components/EmptyState'
 import { FileUpload } from '@/components/FileUpload'
-import { KpiCard } from '@/components/KpiCard'
 import { Loader } from '@/components/Loader'
 import { StatusBadge } from '@/components/StatusBadge'
 import { useToast } from '@/components/Toast'
@@ -43,12 +25,42 @@ import {
   Button,
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
-  ProgressBar,
 } from '@/components/ui/primitives'
 import { formatDateIN, formatINRCompact, formatPercent } from '@/lib/format'
 import { CsvMappingResponse, ProjectProfitRow } from '@/types/bidsure'
+
+function Stat({
+  label,
+  value,
+  hint,
+  usedPct,
+}: {
+  label: string
+  value: React.ReactNode
+  hint?: string
+  usedPct?: number
+}) {
+  return (
+    <div className="min-w-0 px-6 py-5">
+      <p className="text-xs font-medium text-[var(--text-muted)]">{label}</p>
+      <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums text-[var(--text-primary)]">
+        {value}
+      </p>
+      {usedPct !== undefined && (
+        <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+          <div
+            className="h-full rounded-full"
+            style={{
+              width: `${Math.min(100, Math.max(0, usedPct))}%`,
+              backgroundColor: usedPct > 85 ? 'var(--status-defer)' : 'var(--accent)',
+            }}
+          />
+        </div>
+      )}
+      {hint && <p className="mt-1.5 text-xs text-[var(--text-secondary)] tabular-nums">{hint}</p>}
+    </div>
+  )
+}
 
 export function DashboardPage() {
   const navigate = useNavigate()
@@ -146,7 +158,7 @@ export function DashboardPage() {
     },
     {
       key: 'contract_value',
-      header: 'Contract Value',
+      header: 'Contract value',
       align: 'right',
       render: (p) => <CurrencyText value={p.contract_value} />,
     },
@@ -160,18 +172,19 @@ export function DashboardPage() {
       key: 'profit',
       header: 'Profit',
       align: 'right',
-      render: (p) => (
-        <span className="font-semibold text-[var(--status-proceed)]">
-          <CurrencyText value={p.profit} />
-        </span>
-      ),
+      render: (p) => <CurrencyText value={p.profit} />,
     },
     {
       key: 'profit_pct',
       header: 'Margin',
       align: 'right',
       render: (p) => (
-        <span className="rounded-full bg-[var(--status-proceed-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-proceed)]">
+        <span
+          className={
+            'font-medium tabular-nums ' +
+            (p.profit_pct < 0 ? 'text-[var(--status-defer)]' : 'text-[var(--status-proceed)]')
+          }
+        >
           {formatPercent(p.profit_pct)}
         </span>
       ),
@@ -228,12 +241,6 @@ export function DashboardPage() {
       ? Math.round((summary.bg_used / summary.bg_limit) * 100)
       : 0
 
-  const chartData = (summary?.projects ?? []).map((p) => ({
-    name: p.name.split(' ').slice(0, 2).join(' '),
-    total_cost: p.total_cost,
-    profit: p.profit,
-  }))
-
   const recentDecisions = (decisionsQuery.data ?? []).slice(0, 3)
   const topAlerts = (alertsQuery.data ?? []).slice(0, 3)
 
@@ -242,11 +249,11 @@ export function DashboardPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-heading text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Your Financial Position
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+            Overview
           </h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Available cash, bank capacity, and commitments at a glance.
+            Your cash and bank capacity today — before you commit to a new project.
           </p>
         </div>
 
@@ -257,11 +264,11 @@ export function DashboardPage() {
               size="sm"
               onClick={() => setShowQuickUpload((v) => !v)}
             >
-              {showQuickUpload ? 'Hide Upload' : 'Import / Upload'}
+              {showQuickUpload ? 'Hide upload' : 'Import data'}
             </Button>
           )}
           <Button onClick={() => navigate('/new-project')}>
-            Evaluate New Project
+            Evaluate a tender
             <ArrowRight className="h-4 w-4" />
           </Button>
         </div>
@@ -327,7 +334,7 @@ export function DashboardPage() {
                 </div>
               </div>
 
-              <div className="w-full max-w-sm rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
+              <div className="w-full max-w-sm rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
                 <p className="text-xs font-semibold text-[var(--text-primary)]">
                   Guided setup
                 </p>
@@ -354,378 +361,193 @@ export function DashboardPage() {
         </div>
       ) : (
         <>
-          {/* Data freshness label */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
-              Liquidity &amp; Limits
-            </span>
-            <span
-              data-testid="data-as-of-label"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs text-[var(--text-secondary)]"
-            >
-              <Clock className="h-3.5 w-3.5 text-[var(--accent)]" />
-              Data as of {summary?.data_as_of || summary?.data_readiness?.as_of_date || 'today'}
-            </span>
-          </div>
+          {/* Position summary: one calm strip instead of five competing cards */}
+          <Card className="p-0" data-testid="position-summary">
+            <div className="grid divide-y divide-[var(--border-subtle)] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+              <Stat
+                label="Available cash"
+                value={<CurrencyText value={summary?.cash_in_hand} />}
+                hint="Liquid bank balance"
+              />
+              <Stat
+                label="CC/OD headroom"
+                value={
+                  ccOdMissing ? (
+                    <span className="text-[var(--status-reassess)]">Not provided</span>
+                  ) : (
+                    <CurrencyText value={summary?.cc_od_headroom} />
+                  )
+                }
+                hint={
+                  ccOdMissing
+                    ? 'Add your CC/OD limit'
+                    : `${ccOdPct}% of ${formatINRCompact(summary?.cc_od_limit ?? 0)} used`
+                }
+                usedPct={ccOdMissing ? undefined : ccOdPct}
+              />
+              <Stat
+                label="BG headroom"
+                value={
+                  bgMissing ? (
+                    <span className="text-[var(--status-reassess)]">Not provided</span>
+                  ) : (
+                    <CurrencyText value={summary?.bg_headroom} />
+                  )
+                }
+                hint={
+                  bgMissing
+                    ? `Active BGs ${formatINRCompact(summary?.bg_used ?? 0)}`
+                    : `${bgPct}% of ${formatINRCompact(summary?.bg_limit ?? 0)} used`
+                }
+                usedPct={bgMissing ? undefined : bgPct}
+              />
+              <Stat
+                label="Pending receivables"
+                value={<CurrencyText value={summary?.pending_receivables} />}
+                hint="Uncollected RA bills"
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] px-6 py-3 text-xs text-[var(--text-muted)]">
+              <span className="inline-flex items-center gap-1.5" title="Retention withheld by clients and FD margin pledged on active BGs are not counted as available cash.">
+                <Lock className="h-3.5 w-3.5" />
+                Locked cash{' '}
+                <strong className="font-semibold text-[var(--text-primary)]">
+                  <CurrencyText value={summary?.locked_cash_total} />
+                </strong>
+                <span>
+                  · retention <CurrencyText value={summary?.retention_held} /> · BG margin{' '}
+                  <CurrencyText value={summary?.bg_margin_blocked} />
+                </span>
+              </span>
+              <span data-testid="data-as-of-label" className="inline-flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5" />
+                Data as of {summary?.data_as_of || summary?.data_readiness?.as_of_date || 'today'}
+              </span>
+            </div>
+          </Card>
 
-          {/* 5 Horizontal KPI Cards */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            <KpiCard
-              title="Available Cash"
-              value={<CurrencyText value={summary?.cash_in_hand} />}
-              subtitle="Usable liquid bank balance"
-              icon={<Wallet className="h-5 w-5" />}
-              accentColor="text-[var(--status-proceed)]"
-            />
-
-            <KpiCard
-              title="Locked Cash"
-              value={<CurrencyText value={summary?.locked_cash_total} />}
-              subtitle="Cash reserved for obligations"
-              icon={<Lock className="h-5 w-5" />}
-              accentColor="text-[var(--status-reassess)]"
-            />
-
-            <KpiCard
-              title="CC / OD Headroom"
-              value={
-                ccOdMissing ? (
-                  <span className="text-base font-semibold text-[var(--status-reassess)]">
-                    Not provided
-                  </span>
-                ) : (
-                  <CurrencyText value={summary?.cc_od_headroom} />
-                )
-              }
-              subtitle={
-                ccOdMissing
-                  ? 'Add CC/OD limit in Projects & Data'
-                  : `Unused CC/OD limit (${ccOdPct}% used)`
-              }
-              icon={<Landmark className="h-5 w-5" />}
-              progress={
-                ccOdMissing
-                  ? undefined
-                  : {
-                      value: summary?.cc_od_used ?? 0,
-                      max: Math.max(1, summary?.cc_od_limit ?? 1),
-                    }
-              }
-              progressColor={
-                ccOdPct > 85 ? 'bg-[var(--status-defer)]' : 'bg-[var(--accent)]'
-              }
-            />
-
-            <KpiCard
-              title="BG Headroom"
-              value={
-                bgMissing ? (
-                  <span className="text-base font-semibold text-[var(--status-reassess)]">
-                    BG limit not provided
-                  </span>
-                ) : (
-                  <CurrencyText value={summary?.bg_headroom} />
-                )
-              }
-              subtitle={
-                bgMissing
-                  ? `Active BGs: ${formatINRCompact(summary?.bg_used ?? 0)}`
-                  : `${bgPct}% of ${formatINRCompact(summary?.bg_limit ?? 0)} used`
-              }
-              icon={<Shield className="h-5 w-5" />}
-              progress={
-                bgMissing
-                  ? undefined
-                  : {
-                      value: summary?.bg_used ?? 0,
-                      max: Math.max(1, summary?.bg_limit ?? 1),
-                    }
-              }
-              progressColor="bg-[var(--status-renegotiate)]"
-            />
-
-            <KpiCard
-              title="Pending Receivables"
-              value={<CurrencyText value={summary?.pending_receivables} />}
-              subtitle="Uncollected RA bills"
-              icon={<ReceiptIndianRupee className="h-5 w-5" />}
-              accentColor="text-[var(--accent)]"
-            />
-          </div>
-
-          {/* Restricted Cash & Financial Readiness */}
-          <div className="grid gap-4 lg:grid-cols-12">
-            {/* Financial Readiness */}
-            {summary?.data_readiness && (
-              <Card data-testid="data-readiness-card" className="lg:col-span-7">
-                <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
-                  <div>
-                    <CardTitle className="text-base">Financial Readiness</CardTitle>
-                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      Status across your 5 core financial inputs
+          {/* Data readiness: only shown when something needs attention */}
+          {summary?.data_readiness &&
+            (summary.data_readiness.warnings.length > 0 ||
+              summary.data_readiness.items.some((i) => i.status !== 'Provided')) && (
+              <div
+                data-testid="data-readiness-card"
+                className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-[var(--status-reassess-border)] bg-[var(--status-reassess-bg)] px-4 py-3"
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-reassess)]" />
+                  <div className="text-sm">
+                    <p className="font-medium text-[var(--text-primary)]">
+                      Some data is missing or out of date — results may be less accurate
+                    </p>
+                    <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                      {summary.data_readiness.items
+                        .filter((i) => i.status !== 'Provided' || i.is_stale)
+                        .map((i) => `${i.label} (${i.status === 'Provided' ? 'old' : 'missing'})`)
+                        .join(' · ') || summary.data_readiness.warnings.join(' · ')}
                     </p>
                   </div>
-                  {summary.data_readiness.warnings.length > 0 && (
-                    <span className="rounded-full border border-[var(--status-reassess-border)] bg-[var(--status-reassess-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--status-reassess)]">
-                      {summary.data_readiness.warnings.length} notice(s)
-                    </span>
-                  )}
-                </CardHeader>
-                <CardContent className="grid gap-2.5 sm:grid-cols-2">
-                  {summary.data_readiness.items.map((item) => (
-                    <div
-                      key={item.key}
-                      className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-medium text-[var(--text-primary)]">
-                          {item.label}
-                        </p>
-                        <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
-                          {item.status === 'Provided'
-                            ? `Updated ${item.last_updated || summary.data_readiness?.as_of_date}`
-                            : 'Missing'}
-                        </p>
-                      </div>
-                      {item.status === 'Provided' ? (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--status-proceed)]" />
-                      ) : (
-                        <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--status-reassess)]" />
-                      )}
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => navigate('/projects')}>
+                  Update data
+                </Button>
+              </div>
             )}
 
-            {/* Locked Cash Breakdown */}
-            <Card className="lg:col-span-5">
-              <CardHeader className="flex flex-row items-center justify-between">
-                <div>
-                  <CardTitle className="flex items-center gap-1.5 text-base">
-                    Locked Cash Breakdown
-                    <span
-                      className="group relative inline-flex cursor-help items-center"
-                      tabIndex={0}
-                      aria-label="Locked cash explanation"
-                    >
-                      <Info className="h-4 w-4 text-[var(--text-muted)] hover:text-[var(--accent)]" />
-                      <span className="pointer-events-none absolute right-0 top-6 z-30 hidden w-64 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs font-normal leading-relaxed text-[var(--text-secondary)] shadow-lg group-hover:block group-focus:block">
-                        Retention withheld by clients and FD margins pledged on active BGs are reserved for obligations and excluded from liquid cash.
-                      </span>
-                    </span>
-                  </CardTitle>
-                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                    Cash reserved for other obligations
-                  </p>
-                </div>
-                <span className="font-heading text-lg font-semibold text-[var(--status-reassess)] tabular-nums">
-                  <CurrencyText value={summary?.locked_cash_total} />
-                </span>
-              </CardHeader>
-              <CardContent className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5">
-                  <p className="text-xs text-[var(--text-muted)]">Retention Held</p>
-                  <p className="mt-1 font-heading text-base font-semibold text-[var(--text-primary)] tabular-nums">
-                    <CurrencyText value={summary?.retention_held} />
-                  </p>
-                </div>
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5">
-                  <p className="text-xs text-[var(--text-muted)]">BG FD Margin</p>
-                  <p className="mt-1 font-heading text-base font-semibold text-[var(--text-primary)] tabular-nums">
-                    <CurrencyText value={summary?.bg_margin_blocked} />
-                  </p>
-                </div>
-                <div className="sm:col-span-2">
-                  <ProgressBar
-                    value={summary?.cc_od_headroom ?? 0}
-                    max={Math.max(1, summary?.cc_od_limit ?? 1)}
-                    colorClass="bg-[var(--accent)]"
-                  />
-                  <div className="mt-1.5 flex justify-between text-[11px] text-[var(--text-muted)] tabular-nums">
-                    <span>CC/OD Used: <CurrencyText value={summary?.cc_od_used} /></span>
-                    <span>Limit: <CurrencyText value={summary?.cc_od_limit} /></span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Recent Decisions & Important Alerts */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <FileCheck2 className="h-4 w-4 text-[var(--accent)]" />
-                  Recent Decisions
-                </CardTitle>
-                <Link
-                  to="/decisions"
-                  className="text-xs font-medium text-[var(--accent)] hover:underline"
-                >
-                  View all →
+          {/* Alerts & Decisions */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card className="p-6">
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-semibold text-[var(--text-primary)]">Needs attention</h2>
+                <Link to="/alerts" className="text-xs font-medium text-[var(--accent)] hover:underline">
+                  All alerts ({summary?.alert_count ?? topAlerts.length})
                 </Link>
-              </CardHeader>
-              <CardContent>
-                {recentDecisions.length === 0 ? (
-                  <p className="py-4 text-xs text-[var(--text-muted)]">
-                    No saved decisions yet. Evaluate a new tender to create your first decision snapshot.
+              </div>
+              {topAlerts.length === 0 ? (
+                <p className="mt-4 flex items-center gap-2 text-sm text-[var(--text-muted)]">
+                  <CheckCircle2 className="h-4 w-4 text-[var(--status-proceed)]" />
+                  Nothing urgent. Limits, receivables and BGs are within thresholds.
+                </p>
+              ) : (
+                <ul className="mt-3 divide-y divide-[var(--border-subtle)]">
+                  {topAlerts.map((a) => (
+                    <li key={a.id} className="flex items-start gap-3 py-3">
+                      <span
+                        className={
+                          'mt-1.5 h-2 w-2 shrink-0 rounded-full ' +
+                          (a.severity === 'critical'
+                            ? 'bg-[var(--status-defer)]'
+                            : 'bg-[var(--status-reassess)]')
+                        }
+                        aria-label={a.severity === 'critical' ? 'Critical' : 'Warning'}
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-[var(--text-primary)]">{a.title}</p>
+                        <p className="truncate text-xs text-[var(--text-muted)]">
+                          {a.recommended_action || a.description}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card className="p-6">
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-semibold text-[var(--text-primary)]">Recent decisions</h2>
+                <Link to="/decisions" className="text-xs font-medium text-[var(--accent)] hover:underline">
+                  View all
+                </Link>
+              </div>
+              {recentDecisions.length === 0 ? (
+                <div className="mt-4">
+                  <p className="text-sm text-[var(--text-muted)]">
+                    No saved decisions yet. Evaluate a tender to see if you can take it on.
                   </p>
-                ) : (
-                  <div className="divide-y divide-[var(--border-subtle)]">
-                    {recentDecisions.map((d) => (
+                  <Button variant="outline" size="sm" className="mt-4" onClick={() => navigate('/new-project')}>
+                    Evaluate a tender
+                  </Button>
+                </div>
+              ) : (
+                <ul className="mt-3 divide-y divide-[var(--border-subtle)]">
+                  {recentDecisions.map((d) => (
+                    <li key={d.id}>
                       <Link
-                        key={d.id}
                         to={`/decisions?id=${encodeURIComponent(d.id)}`}
-                        className="flex items-center justify-between gap-3 py-2.5 transition-colors hover:bg-[var(--bg-hover)]"
+                        className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-3 transition-colors hover:bg-[var(--bg-subtle)]"
                       >
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium text-[var(--text-primary)]">
-                            {d.tender_title || 'Tender Evaluation'}
+                            {d.tender_title || 'Tender evaluation'}
                           </p>
                           <p className="text-xs text-[var(--text-muted)]">
                             {formatDateIN(d.saved_at.slice(0, 10))}
                           </p>
                         </div>
-                        <StatusBadge status={d.outcome} />
+                        <StatusBadge status={d.outcome} size="sm" />
                       </Link>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Bell className="h-4 w-4 text-[var(--status-reassess)]" />
-                  Important Alerts
-                </CardTitle>
-                <Link
-                  to="/alerts"
-                  className="text-xs font-medium text-[var(--accent)] hover:underline"
-                >
-                  View all ({summary?.alert_count ?? topAlerts.length}) →
-                </Link>
-              </CardHeader>
-              <CardContent>
-                {topAlerts.length === 0 ? (
-                  <p className="py-4 text-xs text-[var(--text-muted)]">
-                    No active risk alerts. Facilities, receivables, and BGs are within thresholds.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-[var(--border-subtle)]">
-                    {topAlerts.map((a) => (
-                      <div
-                        key={a.id}
-                        className="flex items-center justify-between gap-3 py-2.5"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-[var(--text-primary)]">
-                            {a.title}
-                          </p>
-                          <p className="truncate text-xs text-[var(--text-muted)]">
-                            {a.recommended_action || a.description}
-                          </p>
-                        </div>
-                        <StatusBadge
-                          status={a.severity === 'critical' ? 'Critical' : 'Needs review'}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </Card>
           </div>
 
-          {/* Active Projects & Profit Trend */}
-          <div className="grid gap-4 xl:grid-cols-[1.3fr_1fr]">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-heading text-base font-semibold text-[var(--text-primary)]">
-                  Active &amp; Previous Projects
-                </h2>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => navigate('/projects')}
-                >
-                  Manage data →
-                </Button>
-              </div>
-              <DataTable
-                data={summary?.projects ?? []}
-                columns={projectColumns}
-                keyExtractor={(p) => p.id}
-                emptyTitle="No projects added yet."
-              />
+          {/* Projects */}
+          <div>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">Projects</h2>
+              <Link to="/projects" className="text-xs font-medium text-[var(--accent)] hover:underline">
+                Manage data
+              </Link>
             </div>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Profit &amp; Cost Overview</CardTitle>
-                <p className="text-xs text-[var(--text-muted)]">
-                  Contract cost vs margin across recorded projects
-                </p>
-              </CardHeader>
-              <CardContent>
-                {chartData.length === 0 ? (
-                  <p className="py-12 text-center text-xs text-[var(--text-muted)]">
-                    Add projects to visualize margin history.
-                  </p>
-                ) : (
-                  <div className="h-64 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart
-                        data={chartData}
-                        margin={{ top: 10, right: 10, left: 4, bottom: 0 }}
-                      >
-                        <CartesianGrid
-                          stroke="var(--chart-grid)"
-                          strokeDasharray="3 3"
-                          vertical={false}
-                        />
-                        <XAxis
-                          dataKey="name"
-                          stroke="var(--text-muted)"
-                          tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-                        />
-                        <YAxis
-                          stroke="var(--text-muted)"
-                          tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-                          tickFormatter={(v: number) => formatINRCompact(v)}
-                          width={68}
-                        />
-                        <Tooltip
-                          contentStyle={{
-                            backgroundColor: 'var(--bg-surface)',
-                            borderColor: 'var(--border-subtle)',
-                            borderRadius: '10px',
-                            color: 'var(--text-primary)',
-                            fontSize: '12px',
-                          }}
-                          formatter={(val: number) => formatINRCompact(val)}
-                        />
-                        <Legend wrapperStyle={{ fontSize: '12px', color: 'var(--text-muted)' }} />
-                        <Bar
-                          dataKey="total_cost"
-                          name="Cost"
-                          fill="var(--chart-project)"
-                          radius={[4, 4, 0, 0]}
-                        />
-                        <Bar
-                          dataKey="profit"
-                          name="Profit"
-                          fill="var(--status-proceed)"
-                          radius={[4, 4, 0, 0]}
-                        />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <DataTable
+              data={summary?.projects ?? []}
+              columns={projectColumns}
+              keyExtractor={(p) => p.id}
+              emptyTitle="No projects added yet."
+            />
           </div>
         </>
       )}

@@ -47,7 +47,7 @@ export function FileUpload({
     <div
       {...getRootProps()}
       className={cn(
-        'group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed transition-all duration-150',
+        'group flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed transition-all duration-150',
         isDragActive
           ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
           : 'border-[var(--border-strong)] bg-[var(--bg-subtle)]/50 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]/50',
@@ -69,7 +69,7 @@ export function FileUpload({
         </div>
       ) : (
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent)] shadow-sm transition-transform group-hover:scale-105">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent)] shadow-sm transition-transform group-hover:scale-105">
             <UploadCloud className="h-5 w-5" />
           </div>
           <p className="mt-3 font-heading text-sm font-semibold text-[var(--text-primary)]">
