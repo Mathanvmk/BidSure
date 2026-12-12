@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { apiClient } from '@/api/client'
+import { apiClient, IS_DEMO } from '@/api/client'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 
@@ -23,6 +23,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         onCloseMobile={() => setMobileOpen(false)}
       />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {IS_DEMO && (
+          <div className="shrink-0 bg-[var(--accent)] px-4 py-1.5 text-center text-xs font-medium text-white">
+            Demo with sample company data. Every result is a recorded output of the real BidSure engine.
+          </div>
+        )}
         <Topbar alertsCount={alertsCount} onOpenMobileNav={() => setMobileOpen(true)} />
         <main className="animate-page-in flex-1 overflow-y-auto px-4 py-8 md:px-10">
           <div className="mx-auto max-w-6xl">{children}</div>

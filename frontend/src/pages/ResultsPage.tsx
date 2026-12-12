@@ -13,7 +13,7 @@ import {
   RotateCcw,
   XCircle,
 } from 'lucide-react'
-import { apiClient, ApiError, getReportPdfUrl, USE_MOCK } from '@/api/client'
+import { apiClient, ApiError, getReportPdfUrl, IS_DEMO, USE_MOCK } from '@/api/client'
 import { DEFAULT_ASSUMPTIONS, MANDATORY_DISCLAIMER } from '@/api/mockData'
 import { AssumptionsPanel } from '@/components/AssumptionsPanel'
 import { BeforeAfterCard } from '@/components/BeforeAfterCard'
@@ -305,8 +305,13 @@ export function ResultsPage() {
   // The PDF report is rendered from the saved decision. Save the scenario on screen first,
   // otherwise the export would show the previously saved (or original) numbers.
   const handleExportPdf = async () => {
-    if (USE_MOCK) {
-      toast({ type: 'info', title: 'PDF export requires the live backend' })
+    if (USE_MOCK || IS_DEMO) {
+      if (IS_DEMO && !savedDecisionId) await saveDecisionMutation.mutateAsync(caVerified).catch(() => null)
+      toast({
+        type: 'info',
+        title: 'PDF export needs the live backend',
+        description: 'Decision saved. Run BidSure locally to download the PDF report.',
+      })
       return
     }
     try {

@@ -8,7 +8,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
-import { apiClient, getReportPdfUrl } from '@/api/client'
+import { apiClient, getReportPdfUrl, IS_DEMO } from '@/api/client'
 import { CurrencyText } from '@/components/CurrencyText'
 import { EmptyState } from '@/components/EmptyState'
 import { Loader } from '@/components/Loader'
@@ -317,16 +317,18 @@ export function SavedDecisionsPage() {
                         <Play className="h-3.5 w-3.5" />
                         Re-run with current data
                       </Button>
-                      <a
-                        href={getReportPdfUrl(selected.tender_id)}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        <Button variant="outline" size="sm">
-                          <Download className="h-3.5 w-3.5" />
-                          Export PDF
-                        </Button>
-                      </a>
+                      {!IS_DEMO && (
+                        <a
+                          href={getReportPdfUrl(selected.tender_id)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <Button variant="outline" size="sm">
+                            <Download className="h-3.5 w-3.5" />
+                            Export PDF
+                          </Button>
+                        </a>
+                      )}
                     </div>
                     <Button
                       variant="ghost"

@@ -39,6 +39,8 @@ import {
 } from './mockData'
 
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
+/** Offline demo build: API calls are answered by src/demo/demoServer.ts. */
+export const IS_DEMO = import.meta.env.VITE_DEMO === 'true'
 export const API_BASE_URL =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api'
 
@@ -141,14 +143,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function getTenderPdfUrl(tenderId: string): string {
-  if (USE_MOCK) return ''
+  if (USE_MOCK || IS_DEMO) return ''
   const token = getAuthToken()
   const qs = token ? `?token=${encodeURIComponent(token)}` : ''
   return `${API_BASE_URL}/tender/${encodeURIComponent(tenderId)}/pdf${qs}`
 }
 
 export function getReportPdfUrl(tenderId: string): string {
-  if (USE_MOCK) return ''
+  if (USE_MOCK || IS_DEMO) return ''
   const token = getAuthToken()
   const qs = token ? `?token=${encodeURIComponent(token)}` : ''
   return `${API_BASE_URL}/report/${encodeURIComponent(tenderId)}/pdf${qs}`

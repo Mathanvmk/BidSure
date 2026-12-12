@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, MemoryRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { IS_DEMO } from '@/api/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AppLayout } from '@/components/AppLayout'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -15,6 +16,9 @@ import { ResultsPage } from '@/pages/ResultsPage'
 import { SavedDecisionsPage } from '@/pages/SavedDecisionsPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { SignupPage } from '@/pages/SignupPage'
+
+// The hosted demo lives at a fixed URL, so it keeps routes in memory instead of the address bar.
+const Router = IS_DEMO ? MemoryRouter : BrowserRouter
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -39,7 +43,7 @@ export function App() {
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
           <AuthProvider>
-            <BrowserRouter>
+            <Router>
               <Routes>
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/signup" element={<SignupPage />} />
@@ -111,7 +115,7 @@ export function App() {
                 />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
-            </BrowserRouter>
+            </Router>
           </AuthProvider>
         </ToastProvider>
       </QueryClientProvider>
