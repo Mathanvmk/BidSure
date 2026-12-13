@@ -1,0 +1,5 @@
+id,name,client_name,contract_value,total_cost,monthly_burn,retention_pct,retention_held,vendor_dues,start_date,end_date,status
+proj-hist-1,Jaipur Ring Road Phase II (Profit),JDA Jaipur,85000000,73100000,0,5.0,1800000,0,2023-04-01,2025-02-15,Completed
+proj-hist-2,Bhiwadi Logistics Hub Apron (Loss),RIICO,52000000,56940000,0,5.0,1200000,0,2023-09-10,2025-07-20,Completed
+proj-hist-3,Udaipur Stormwater Culverts (Loss),PWD Rajasthan,41000000,45510000,0,5.0,0,0,2024-01-15,2025-11-30,Completed
+proj-hist-4,Surat Industrial Township Block B (Profit),GIDC Gujarat,74000000,65120000,0,5.0,0,0,2024-05-01,2026-03-10,Completed

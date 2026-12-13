@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 
 const TARGET_FIELDS_BY_ENTITY: Record<string, string[]> = {
   projects: [
+    'id',
     'name',
     'client_name',
     'contract_value',
@@ -19,6 +20,7 @@ const TARGET_FIELDS_BY_ENTITY: Record<string, string[]> = {
     'status',
   ],
   ra_bills: [
+    'id',
     'project_id',
     'project_name',
     'bill_number',
@@ -30,6 +32,7 @@ const TARGET_FIELDS_BY_ENTITY: Record<string, string[]> = {
     'status',
   ],
   bank_facilities: [
+    'id',
     'bank_name',
     'facility_type',
     'limit_amount',
@@ -38,6 +41,7 @@ const TARGET_FIELDS_BY_ENTITY: Record<string, string[]> = {
     'interest_rate_pct',
   ],
   bank_guarantees: [
+    'id',
     'project_id',
     'project_name',
     'bg_number',

@@ -151,6 +151,22 @@ async def upload_tender_pdf(
     return model_to_tender_out(tender_row)
 
 
+@router.get("/tender/latest", response_model=TenderOut)
+def get_latest_tender(
+    user: UserModel = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TenderOut:
+    tender = (
+        db.query(TenderModel)
+        .filter(TenderModel.contractor_id == user.contractor_id)
+        .order_by(TenderModel.uploaded_at.desc())
+        .first()
+    )
+    if not tender:
+        raise HTTPException(status_code=404, detail="No tenders evaluated yet")
+    return model_to_tender_out(tender)
+
+
 @router.get("/tender/{tender_id}", response_model=TenderOut)
 def get_tender(
     tender_id: str,

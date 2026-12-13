@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import {
   AlertCircle,
   AlertTriangle,
@@ -44,15 +49,44 @@ export function ResultsPage() {
   const { toast } = useToast()
   const queryClient = useQueryClient()
 
+  const urlTenderId = searchParams.get('tenderId')
+  const storedTenderId = localStorage.getItem('bidsure:lastTenderId')
+
+  const latestTenderQuery = useQuery({
+    queryKey: ['latest-tender'],
+    queryFn: () => apiClient.getLatestTender(),
+    enabled: !urlTenderId && !storedTenderId && !USE_MOCK,
+    retry: false,
+  })
+
   const tenderId =
-    searchParams.get('tenderId') ??
-    localStorage.getItem('bidsure:lastTenderId') ??
+    urlTenderId ??
+    storedTenderId ??
+    latestTenderQuery.data?.id ??
     (USE_MOCK ? 'tender-1' : null)
+
+  useEffect(() => {
+    if (latestTenderQuery.data?.id) {
+      localStorage.setItem('bidsure:lastTenderId', latestTenderQuery.data.id)
+    }
+  }, [latestTenderQuery.data?.id])
 
   const [scenario, setScenario] = useState<ScenarioParams>({
     delay_days: 0,
     cost_overrun_pct: 0,
   })
+  const [debouncedScenario, setDebouncedScenario] = useState<ScenarioParams>({
+    delay_days: 0,
+    cost_overrun_pct: 0,
+  })
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedScenario(scenario)
+    }, 140)
+    return () => window.clearTimeout(timer)
+  }, [scenario])
+
   const [assumptions, setAssumptions] = useState<Assumptions>(DEFAULT_ASSUMPTIONS)
   const [appliedAssumptions, setAppliedAssumptions] =
     useState<Assumptions>(DEFAULT_ASSUMPTIONS)
@@ -79,38 +113,41 @@ export function ResultsPage() {
   }, [decisionQuery.data])
 
   const simQuery = useQuery({
-    queryKey: ['simulate', tenderId, scenario, appliedAssumptions],
+    queryKey: ['simulate', tenderId, debouncedScenario, appliedAssumptions],
     queryFn: () =>
       apiClient.simulate({
         tender_id: tenderId,
-        scenario,
+        scenario: debouncedScenario,
         assumptions: appliedAssumptions,
       }),
     enabled: Boolean(tenderId),
+    placeholderData: keepPreviousData,
     retry: 1,
   })
 
   const reverseQuery = useQuery({
-    queryKey: ['simulate-reverse', tenderId, scenario, appliedAssumptions],
+    queryKey: ['simulate-reverse', tenderId, debouncedScenario, appliedAssumptions],
     queryFn: () =>
       apiClient.simulateReverse({
         tender_id: tenderId,
-        scenario,
+        scenario: debouncedScenario,
         assumptions: appliedAssumptions,
       }),
     enabled: Boolean(tenderId),
+    placeholderData: keepPreviousData,
     retry: 1,
   })
 
   const fixItQuery = useQuery({
-    queryKey: ['simulate-fix', tenderId, scenario, appliedAssumptions],
+    queryKey: ['simulate-fix', tenderId, debouncedScenario, appliedAssumptions],
     queryFn: () =>
       apiClient.simulateFixIt({
         tender_id: tenderId,
-        scenario,
+        scenario: debouncedScenario,
         assumptions: appliedAssumptions,
       }),
     enabled: Boolean(tenderId),
+    placeholderData: keepPreviousData,
     retry: 1,
   })
 
@@ -210,11 +247,31 @@ export function ResultsPage() {
     },
   })
 
+  useEffect(() => {
+    if (
+      simQuery.isError &&
+      simQuery.error instanceof ApiError &&
+      simQuery.error.status === 404 &&
+      !urlTenderId
+    ) {
+      localStorage.removeItem('bidsure:lastTenderId')
+    }
+  }, [simQuery.isError, simQuery.error, urlTenderId])
+
+  if (latestTenderQuery.isLoading && !tenderId) {
+    return (
+      <Loader
+        label="Loading your latest evaluation..."
+        sublabel="Fetching verified tender details"
+      />
+    )
+  }
+
   if (!tenderId) {
     return (
       <EmptyState
         title="No project evaluation selected"
-        description="Upload a Tender or LOA PDF on New Evaluation and verify key fields to view the report."
+        description="Upload a Tender or LOA PDF on New Evaluation and verify key fields to view the finalized decision report."
         action={<Button onClick={() => navigate('/new-project')}>Evaluate New Project</Button>}
       />
     )
@@ -233,14 +290,23 @@ export function ResultsPage() {
     const isNetworkErr =
       simQuery.error instanceof TypeError ||
       (simQuery.error instanceof ApiError && simQuery.error.status >= 500)
+    const isNotFound = simQuery.error instanceof ApiError && simQuery.error.status === 404
     return (
       <EmptyState
         icon={<AlertCircle className="h-6 w-6 text-[var(--status-defer)]" />}
-        title={isNetworkErr ? 'Cannot reach the server' : 'No tender ready for simulation'}
+        title={
+          isNetworkErr
+            ? 'Cannot reach the server'
+            : isNotFound
+              ? 'No finalized report found'
+              : 'No tender ready for simulation'
+        }
         description={
-          simQuery.error instanceof Error
-            ? simQuery.error.message
-            : 'Upload and verify a tender LOA first.'
+          isNotFound
+            ? 'Evaluate a Tender / LOA PDF on New Evaluation or open one from Decisions.'
+            : simQuery.error instanceof Error
+              ? simQuery.error.message
+              : 'Upload and verify a tender LOA first.'
         }
         action={
           <Button onClick={() => (isNetworkErr ? simQuery.refetch() : navigate('/new-project'))}>
@@ -414,11 +480,18 @@ export function ResultsPage() {
 
         <div className="space-y-5">
           <Card>
-            <CardHeader>
-              <CardTitle>Stress Testing</CardTitle>
-              <p className="text-xs text-[var(--text-muted)]">
-                Adjust payment delays and site cost overruns.
-              </p>
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
+              <div>
+                <CardTitle>Stress Testing</CardTitle>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Adjust payment delays and site cost overruns.
+                </p>
+              </div>
+              {simQuery.isFetching && (
+                <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--accent)]">
+                  Updating...
+                </span>
+              )}
             </CardHeader>
             <CardContent className="space-y-5">
               <SliderControl

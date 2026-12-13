@@ -948,3 +948,68 @@ def test_saved_decisions_list_patch_delete_and_no_duplicates(client: TestClient)
     assert client.delete(f"/decisions/{dec_id}").status_code == 200
     assert client.get("/decisions").json() == []
 
+
+def test_bank_guarantee_csv_dates_pct_and_pdf_extraction(client: TestClient):
+    # 1. CSV with Indian dates (DD/MM/YYYY), % signs, and abbreviated headers (auto entity detection)
+    bg_csv = (
+        "BG No.,Issuing Bank,BG Value,Margin %,Issue Date,Valid Till,Status\n"
+        "BG/2026/0099,HDFC Bank,Rs. 50 L,15%,10/01/2026,28/12/2027,Active\n"
+    ).encode("utf-8")
+    res_csv = client.post(
+        "/import/csv?auto_import=false",
+        files={"file": ("bg_sheet.csv", bg_csv, "text/csv")},
+    )
+    assert res_csv.status_code == 200
+    data = res_csv.json()
+    assert data["entity_type"] == "bank_guarantees"
+    assert data["row_count"] == 1
+    assert "bg_number" in data["available_target_fields"]
+
+    col_map = {m["source_column"]: m["target_field"] for m in data["mappings"] if m["target_field"]}
+    confirm_res = client.post(
+        "/import/confirm",
+        json={"entity_type": "bank_guarantees", "filename": "bg_sheet.csv", "column_mapping": col_map},
+    )
+    assert confirm_res.status_code == 200
+    assert confirm_res.json()["imported_count"] == 1
+
+    bgs = client.get("/bank-guarantees").json()
+    assert len(bgs) == 1
+    assert bgs[0]["bg_number"] == "BG/2026/0099"
+    assert bgs[0]["amount"] == pytest.approx(5_000_000.0)
+    assert bgs[0]["margin_pct"] == pytest.approx(15.0)
+    assert bgs[0]["margin_amount"] == pytest.approx(750_000.0)
+    assert bgs[0]["issue_date"] == "2026-01-10"
+    assert bgs[0]["expiry_date"] == "2027-12-28"
+
+    # 2. Bank Guarantee PDF extraction into bank_guarantees
+    pdf_buf = io.BytesIO()
+    c = canvas.Canvas(pdf_buf, pagesize=A4)
+    c.drawString(50, 760, "PERFORMANCE BANK GUARANTEE ADVICE")
+    c.drawString(50, 735, "BG Number: BG-ICICI-7788")
+    c.drawString(50, 715, "Issuing Bank: ICICI Bank")
+    c.drawString(50, 695, "Guarantee Amount: Rs. 1.2 Cr")
+    c.drawString(50, 675, "Cash Margin: 20%")
+    c.drawString(50, 655, "Issue Date: 2026-02-01")
+    c.drawString(50, 635, "Expiry Date: 2027-08-31")
+    c.save()
+
+    res_pdf = client.post(
+        "/import/csv?entity_type=bank_guarantees&auto_import=true",
+        files={"file": ("bg_advice.pdf", pdf_buf.getvalue(), "application/pdf")},
+    )
+    assert res_pdf.status_code == 200
+    assert res_pdf.json()["imported_count"] == 1
+    bgs_after = client.get("/bank-guarantees").json()
+    assert any(b["bg_number"] == "BG-ICICI-7788" and b["amount"] == pytest.approx(12_000_000.0) for b in bgs_after)
+
+
+def test_latest_tender_endpoint_for_results_refresh(client: TestClient):
+    assert client.get("/tender/latest").status_code == 404
+    loa_pdf = REPO_DIR / "sample" / "LOA_New_Project_20Cr.pdf"
+    with loa_pdf.open("rb") as f:
+        up = client.post("/tender/upload", files={"file": ("LOA_New_Project_20Cr.pdf", f, "application/pdf")}).json()
+    latest = client.get("/tender/latest")
+    assert latest.status_code == 200
+    assert latest.json()["id"] == up["id"]
+

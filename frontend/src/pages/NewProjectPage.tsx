@@ -152,6 +152,11 @@ export function VerificationWorkspace({
       return apiClient.updateTenderFields(tender.id, sanitized)
     },
     onSuccess: (updated) => {
+      try {
+        localStorage.setItem('bidsure:lastTenderId', updated.id)
+      } catch {
+        // ignore storage errors
+      }
       toast({
         type: 'success',
         title: 'Verified inputs saved',

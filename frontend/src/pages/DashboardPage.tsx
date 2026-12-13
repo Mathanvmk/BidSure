@@ -58,6 +58,7 @@ export function DashboardPage() {
   const [mappingPreview, setMappingPreview] = useState<CsvMappingResponse | null>(null)
   const [uploadLoading, setUploadLoading] = useState(false)
   const [showQuickUpload, setShowQuickUpload] = useState(false)
+  const [projectFilter, setProjectFilter] = useState<'ALL' | 'Ongoing' | 'Completed'>('ALL')
 
   const {
     data: summary,
@@ -119,7 +120,7 @@ export function DashboardPage() {
         })
         navigate(`/new-project?tenderId=${encodeURIComponent(tender.id)}`)
       } else {
-        const mapping = await apiClient.previewCsvImport(file, 'projects')
+        const mapping = await apiClient.previewCsvImport(file)
         setMappingPreview(mapping)
       }
     } catch (err) {
@@ -158,10 +159,14 @@ export function DashboardPage() {
     },
     {
       key: 'profit',
-      header: 'Profit',
+      header: 'Profit / Loss',
       align: 'right',
       render: (p) => (
-        <span className="font-semibold text-[var(--status-proceed)]">
+        <span
+          className={`font-semibold ${
+            p.profit < 0 ? 'text-[var(--status-defer)]' : 'text-[var(--status-proceed)]'
+          }`}
+        >
           <CurrencyText value={p.profit} />
         </span>
       ),
@@ -171,7 +176,13 @@ export function DashboardPage() {
       header: 'Margin',
       align: 'right',
       render: (p) => (
-        <span className="rounded-full bg-[var(--status-proceed-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-proceed)]">
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+            p.profit_pct < 0
+              ? 'bg-[var(--status-defer-bg)] text-[var(--status-defer)]'
+              : 'bg-[var(--status-proceed-bg)] text-[var(--status-proceed)]'
+          }`}
+        >
           {formatPercent(p.profit_pct)}
         </span>
       ),
@@ -373,17 +384,21 @@ export function DashboardPage() {
             <KpiCard
               title="Available Cash"
               value={<CurrencyText value={summary?.cash_in_hand} />}
+              badge="Liquid balance"
+              badgeTone="proceed"
               subtitle="Usable liquid bank balance"
-              icon={<Wallet className="h-5 w-5" />}
-              accentColor="text-[var(--status-proceed)]"
+              icon={<Wallet className="h-4 w-4" />}
+              to="/projects?tab=bank"
             />
 
             <KpiCard
               title="Locked Cash"
               value={<CurrencyText value={summary?.locked_cash_total} />}
-              subtitle="Cash reserved for obligations"
-              icon={<Lock className="h-5 w-5" />}
-              accentColor="text-[var(--status-reassess)]"
+              badge="Restricted"
+              badgeTone="reassess"
+              subtitle="Retention & BG FD margins"
+              icon={<Lock className="h-4 w-4" />}
+              to="/projects?tab=projects"
             />
 
             <KpiCard
@@ -397,12 +412,15 @@ export function DashboardPage() {
                   <CurrencyText value={summary?.cc_od_headroom} />
                 )
               }
+              badge={`${ccOdPct}% used`}
+              badgeTone={ccOdMissing ? 'reassess' : ccOdPct > 85 ? 'defer' : 'accent'}
               subtitle={
                 ccOdMissing
                   ? 'Add CC/OD limit in Projects & Data'
-                  : `Unused CC/OD limit (${ccOdPct}% used)`
+                  : `${ccOdPct}% of ${formatINRCompact(summary?.cc_od_limit ?? 0)} used`
               }
-              icon={<Landmark className="h-5 w-5" />}
+              icon={<Landmark className="h-4 w-4" />}
+              to="/projects?tab=bank"
               progress={
                 ccOdMissing
                   ? undefined
@@ -421,18 +439,21 @@ export function DashboardPage() {
               value={
                 bgMissing ? (
                   <span className="text-base font-semibold text-[var(--status-reassess)]">
-                    BG limit not provided
+                    Not provided
                   </span>
                 ) : (
                   <CurrencyText value={summary?.bg_headroom} />
                 )
               }
+              badge={`${bgPct}% used`}
+              badgeTone={bgMissing ? 'reassess' : 'proceed'}
               subtitle={
                 bgMissing
                   ? `Active BGs: ${formatINRCompact(summary?.bg_used ?? 0)}`
                   : `${bgPct}% of ${formatINRCompact(summary?.bg_limit ?? 0)} used`
               }
-              icon={<Shield className="h-5 w-5" />}
+              icon={<Shield className="h-4 w-4" />}
+              to="/projects?tab=bgs"
               progress={
                 bgMissing
                   ? undefined
@@ -441,15 +462,17 @@ export function DashboardPage() {
                       max: Math.max(1, summary?.bg_limit ?? 1),
                     }
               }
-              progressColor="bg-[var(--status-renegotiate)]"
+              progressColor="bg-[var(--status-proceed)]"
             />
 
             <KpiCard
               title="Pending Receivables"
               value={<CurrencyText value={summary?.pending_receivables} />}
+              badge="RA bills"
+              badgeTone="accent"
               subtitle="Uncollected RA bills"
-              icon={<ReceiptIndianRupee className="h-5 w-5" />}
-              accentColor="text-[var(--accent)]"
+              icon={<ReceiptIndianRupee className="h-4 w-4" />}
+              to="/projects?tab=ra_bills"
             />
           </div>
 
@@ -642,23 +665,45 @@ export function DashboardPage() {
           {/* Active Projects & Profit Trend */}
           <div className="grid gap-4 xl:grid-cols-[1.3fr_1fr]">
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-heading text-base font-semibold text-[var(--text-primary)]">
                   Active &amp; Previous Projects
                 </h2>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => navigate('/projects')}
-                >
-                  Manage data →
-                </Button>
+                <div className="flex items-center gap-2">
+                  <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-xs">
+                    {(['ALL', 'Ongoing', 'Completed'] as const).map((tab) => (
+                      <button
+                        key={tab}
+                        type="button"
+                        onClick={() => setProjectFilter(tab)}
+                        className={`cursor-pointer rounded-md px-2.5 py-1 font-medium transition-colors ${
+                          projectFilter === tab
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {tab === 'ALL' ? 'All' : tab}
+                      </button>
+                    ))}
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => navigate('/projects')}
+                  >
+                    Manage data →
+                  </Button>
+                </div>
               </div>
               <DataTable
-                data={summary?.projects ?? []}
+                data={(summary?.projects ?? []).filter((p) =>
+                  projectFilter === 'ALL'
+                    ? true
+                    : p.status.toLowerCase() === projectFilter.toLowerCase()
+                )}
                 columns={projectColumns}
                 keyExtractor={(p) => p.id}
-                emptyTitle="No projects added yet."
+                emptyTitle="No projects match this filter."
               />
             </div>
 

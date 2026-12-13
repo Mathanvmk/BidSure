@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2 } from 'lucide-react'
 import { apiClient } from '@/api/client'
+import { BidSureLogo } from '@/components/BidSureLogo'
 import { InteractiveDotBackdrop } from '@/components/InteractiveDotBackdrop'
 import { Button, Input } from '@/components/ui/primitives'
 
@@ -33,15 +34,8 @@ export function ForgotPasswordPage() {
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-[var(--bg-page)] px-4 py-12 text-[var(--text-primary)]">
       <InteractiveDotBackdrop />
-      <div className="relative z-10 w-full max-w-md rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 shadow-sm">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent)] text-sm font-bold text-[var(--accent-fg)]">
-            B
-          </div>
-          <span className="text-base font-semibold tracking-tight">
-            Bid<span className="text-[var(--accent)]">Sure</span>
-          </span>
-        </div>
+      <div className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 shadow-sm">
+        <BidSureLogo size="md" showTagline />
 
         <h1 className="mt-6 text-2xl font-semibold tracking-tight">Reset your password</h1>
         <p className="mt-1.5 text-sm text-[var(--text-muted)]">

@@ -14,6 +14,7 @@ import { CsvMappingDialog } from '@/components/CsvMappingDialog'
 import { DataTable, type ColumnDef } from '@/components/DataTable'
 import { EmptyState } from '@/components/EmptyState'
 import { Loader } from '@/components/Loader'
+import { MoneyInput } from '@/components/MoneyInput'
 import { StatusBadge } from '@/components/StatusBadge'
 import { useToast } from '@/components/Toast'
 import { Button, Dialog, Input, Select } from '@/components/ui/primitives'
@@ -244,7 +245,11 @@ export function ProjectsDataPage() {
             ? ((r.contract_value - r.total_cost) / r.contract_value) * 100
             : 0
         return (
-          <span className="font-semibold text-[var(--status-proceed)]">
+          <span
+            className={`font-semibold ${
+              profitPct < 0 ? 'text-[var(--status-defer)]' : 'text-[var(--status-proceed)]'
+            }`}
+          >
             {formatPercent(profitPct)}
           </span>
         )
@@ -561,10 +566,16 @@ export function ProjectsDataPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]">
             <FileSpreadsheet className="h-4 w-4 text-[var(--accent)]" />
-            <span>{importingCsv ? 'Parsing...' : 'Import CSV / Excel'}</span>
+            <span>
+              {importingCsv
+                ? 'Extracting...'
+                : activeTab === 'bank_guarantees'
+                  ? 'Import CSV / Excel / PDF'
+                  : 'Import CSV / Excel'}
+            </span>
             <input
               type="file"
-              accept=".csv,.xlsx,.xls"
+              accept={activeTab === 'bank_guarantees' ? '.csv,.xlsx,.xls,.pdf' : '.csv,.xlsx,.xls'}
               className="hidden"
               onChange={handleImportFile}
               disabled={importingCsv}
@@ -841,44 +852,32 @@ function ProjectFormDialog({
             <label className="mb-1 block text-xs text-[var(--text-secondary)]">Client Authority</label>
             <Input value={clientName} onChange={(e) => setClientName(e.target.value)} required />
           </div>
-          <div>
-            <label className="mb-1 block text-xs text-[var(--text-secondary)]">Contract Value (₹)</label>
-            <Input
-              type="number"
-              min={0}
-              value={contractValue}
-              onChange={(e) => setContractValue(Number(e.target.value))}
-              required
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-[var(--text-secondary)]">Total Cost (₹)</label>
-            <Input
-              type="number"
-              min={0}
-              value={totalCost}
-              onChange={(e) => setTotalCost(Number(e.target.value))}
-              required
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-[var(--text-secondary)]">Retention Held (₹)</label>
-            <Input
-              type="number"
-              min={0}
-              value={retentionHeld}
-              onChange={(e) => setRetentionHeld(Number(e.target.value))}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-[var(--text-secondary)]">Vendor Payables (₹)</label>
-            <Input
-              type="number"
-              min={0}
-              value={vendorDues}
-              onChange={(e) => setVendorDues(Number(e.target.value))}
-            />
-          </div>
+          <MoneyInput
+            label="Contract Value"
+            value={contractValue}
+            onChange={setContractValue}
+            defaultUnit="Cr"
+            required
+          />
+          <MoneyInput
+            label="Total Cost"
+            value={totalCost}
+            onChange={setTotalCost}
+            defaultUnit="Cr"
+            required
+          />
+          <MoneyInput
+            label="Retention Held"
+            value={retentionHeld}
+            onChange={setRetentionHeld}
+            defaultUnit="L"
+          />
+          <MoneyInput
+            label="Vendor Payables"
+            value={vendorDues}
+            onChange={setVendorDues}
+            defaultUnit="L"
+          />
           <div>
             <label className="mb-1 block text-xs text-[var(--text-secondary)]">Start Date</label>
             <Input
@@ -899,15 +898,12 @@ function ProjectFormDialog({
               <option value="Completed">Completed</option>
             </Select>
           </div>
-          <div>
-            <label className="mb-1 block text-xs text-[var(--text-secondary)]">Monthly Burn (optional ₹)</label>
-            <Input
-              type="number"
-              min={0}
-              value={monthlyBurn}
-              onChange={(e) => setMonthlyBurn(Number(e.target.value))}
-            />
-          </div>
+          <MoneyInput
+            label="Monthly Burn (optional)"
+            value={monthlyBurn}
+            onChange={setMonthlyBurn}
+            defaultUnit="L"
+          />
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="ghost" onClick={onClose}>
@@ -1032,16 +1028,13 @@ function RABillFormDialog({
             <label className="mb-1 block text-xs text-[var(--text-secondary)]">Bill Number</label>
             <Input value={billNumber} onChange={(e) => setBillNumber(e.target.value)} required />
           </div>
-          <div>
-            <label className="mb-1 block text-xs text-[var(--text-secondary)]">Gross Amount (₹)</label>
-            <Input
-              type="number"
-              min={0}
-              value={amount}
-              onChange={(e) => setAmount(Number(e.target.value))}
-              required
-            />
-          </div>
+          <MoneyInput
+            label="Gross Amount"
+            value={amount}
+            onChange={setAmount}
+            defaultUnit="L"
+            required
+          />
           <div>
             <label className="mb-1 block text-xs text-[var(--text-secondary)]">Retention %</label>
             <Input
@@ -1175,33 +1168,24 @@ function FacilityFormDialog({
               <option value="Cash">Cash / Current Account</option>
             </Select>
           </div>
-          <div>
-            <label className="mb-1 block text-xs text-[var(--text-secondary)]">Sanctioned Limit (₹)</label>
-            <Input
-              type="number"
-              min={0}
-              value={limitAmount}
-              onChange={(e) => setLimitAmount(Number(e.target.value))}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-[var(--text-secondary)]">Used Amount (₹)</label>
-            <Input
-              type="number"
-              min={0}
-              value={usedAmount}
-              onChange={(e) => setUsedAmount(Number(e.target.value))}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-[var(--text-secondary)]">Available Cash (₹)</label>
-            <Input
-              type="number"
-              min={0}
-              value={cashInHand}
-              onChange={(e) => setCashInHand(Number(e.target.value))}
-            />
-          </div>
+          <MoneyInput
+            label="Sanctioned Limit"
+            value={limitAmount}
+            onChange={setLimitAmount}
+            defaultUnit="Cr"
+          />
+          <MoneyInput
+            label="Used Amount"
+            value={usedAmount}
+            onChange={setUsedAmount}
+            defaultUnit="Cr"
+          />
+          <MoneyInput
+            label="Available Cash"
+            value={cashInHand}
+            onChange={setCashInHand}
+            defaultUnit="L"
+          />
           <div>
             <label className="mb-1 block text-xs text-[var(--text-secondary)]">Interest / Commission (%)</label>
             <Input
@@ -1317,16 +1301,13 @@ function BGFormDialog({
               ))}
             </Select>
           </div>
-          <div>
-            <label className="mb-1 block text-xs text-[var(--text-secondary)]">Amount (₹)</label>
-            <Input
-              type="number"
-              min={0}
-              value={amount}
-              onChange={(e) => setAmount(Number(e.target.value))}
-              required
-            />
-          </div>
+          <MoneyInput
+            label="BG Amount"
+            value={amount}
+            onChange={setAmount}
+            defaultUnit="L"
+            required
+          />
           <div>
             <label className="mb-1 block text-xs text-[var(--text-secondary)]">Margin (%)</label>
             <Input

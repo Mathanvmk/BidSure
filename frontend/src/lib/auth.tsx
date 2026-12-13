@@ -42,6 +42,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const clearSessionState = useCallback(() => {
     setAuthToken(null)
+    try {
+      localStorage.removeItem('bidsure:lastTenderId')
+    } catch {
+      // ignore storage errors
+    }
     setUser(null)
     setContractor(null)
     queryClient.clear()

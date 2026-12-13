@@ -1,14 +1,15 @@
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import {
   LayoutDashboard,
   FolderKanban,
   FilePlus2,
+  FileBarChart2,
   BookmarkCheck,
   BellRing,
   Settings,
-  ShieldCheck,
   X,
 } from 'lucide-react'
+import { BidSureLogo } from '@/components/BidSureLogo'
 import { cn } from '@/lib/utils'
 
 interface NavItem {
@@ -31,6 +32,7 @@ export function Sidebar({
     { to: '/', label: 'Overview', icon: LayoutDashboard },
     { to: '/projects', label: 'Projects & Data', icon: FolderKanban },
     { to: '/new-project', label: 'New Evaluation', icon: FilePlus2 },
+    { to: '/results', label: 'Results', icon: FileBarChart2 },
     { to: '/decisions', label: 'Decisions', icon: BookmarkCheck },
     { to: '/alerts', label: 'Alerts', icon: BellRing, badge: alertsCount },
     { to: '/settings', label: 'Settings', icon: Settings },
@@ -38,19 +40,16 @@ export function Sidebar({
 
   const sidebarContent = (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-      {/* Brand */}
+      {/* Clickable Brand Logo -> Home */}
       <div className="flex h-16 items-center justify-between border-b border-[var(--border-subtle)] px-5">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
-          <div>
-            <span className="font-heading text-lg font-bold tracking-tight text-[var(--text-primary)]">
-              Bid<span className="text-[var(--accent)]">Sure</span>
-            </span>
-            <p className="text-[11px] text-[var(--text-muted)]">Commit with clarity</p>
-          </div>
-        </div>
+        <Link
+          to="/"
+          onClick={onCloseMobile}
+          aria-label="Go to BidSure Home"
+          className="group rounded-lg transition-transform duration-150 hover:scale-[1.01] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
+        >
+          <BidSureLogo showTagline />
+        </Link>
         {onCloseMobile && (
           <button
             type="button"
@@ -75,10 +74,10 @@ export function Sidebar({
               onClick={onCloseMobile}
               className={({ isActive }) =>
                 cn(
-                  'flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150',
+                  'flex items-center justify-between rounded-lg border-l-2 px-3 py-2 text-sm font-medium transition-all duration-150',
                   isActive
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                    : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
                 )
               }
             >
@@ -87,7 +86,7 @@ export function Sidebar({
                 <span>{item.label}</span>
               </span>
               {item.badge !== undefined && item.badge > 0 && (
-                <span className="tabular-nums rounded-full bg-[var(--status-defer-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--status-defer)]">
+                <span className="font-mono tabular-nums rounded-full bg-[var(--status-defer-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--status-defer)]">
                   {item.badge}
                 </span>
               )}
@@ -96,12 +95,14 @@ export function Sidebar({
         })}
       </nav>
 
-      {/* Footer */}
+      {/* Footer note */}
       <div className="border-t border-[var(--border-subtle)] p-4">
-        <div className="rounded-xl bg-[var(--bg-subtle)] p-3">
-          <p className="text-xs font-semibold text-[var(--text-primary)]">Deterministic Engine</p>
-          <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-            AI extracts clauses. Python runs the math.
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-xs">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--text-primary)]">
+            Deterministic Engine
+          </p>
+          <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-muted)]">
+            AI extracts clauses. Python runs all cash &amp; BG math.
           </p>
         </div>
       </div>
@@ -110,14 +111,14 @@ export function Sidebar({
 
   return (
     <>
-      <div className="hidden h-screen lg:block">{sidebarContent}</div>
+      <div className="hidden lg:flex">{sidebarContent}</div>
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/35 backdrop-blur-sm"
             onClick={onCloseMobile}
           />
-          <div className="relative z-10 h-full">{sidebarContent}</div>
+          <div className="relative z-10 flex h-full">{sidebarContent}</div>
         </div>
       )}
     </>

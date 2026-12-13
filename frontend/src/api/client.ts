@@ -457,18 +457,20 @@ export const apiClient = {
     return request(`/bank-guarantees/${encodeURIComponent(id)}`, { method: 'DELETE' })
   },
 
-  // CSV / Excel import
-  async previewCsvImport(file: File, entityType: string): Promise<CsvMappingResponse> {
+  // CSV / Excel / Table PDF import
+  async previewCsvImport(file: File, entityType?: string): Promise<CsvMappingResponse> {
     if (USE_MOCK) {
       return {
         ...mockCsvMapping,
         filename: file.name,
-        entity_type: entityType as CsvMappingResponse['entity_type'],
+        entity_type: (entityType || 'projects') as CsvMappingResponse['entity_type'],
       }
     }
     const form = new FormData()
     form.append('file', file)
-    form.append('entity_type', entityType)
+    if (entityType) {
+      form.append('entity_type', entityType)
+    }
     return request('/import/csv?auto_import=false', {
       method: 'POST',
       body: form,
@@ -518,6 +520,11 @@ export const apiClient = {
   async getTender(tenderId: string): Promise<TenderDocument> {
     if (USE_MOCK) return memTender
     return request(`/tender/${encodeURIComponent(tenderId)}`)
+  },
+
+  async getLatestTender(): Promise<TenderDocument> {
+    if (USE_MOCK) return memTender
+    return request('/tender/latest')
   },
 
   async updateTenderFields(

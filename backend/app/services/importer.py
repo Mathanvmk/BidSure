@@ -3,9 +3,10 @@ from __future__ import annotations
 import csv
 import io
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
+import pymupdf
 from openpyxl import load_workbook
 from rapidfuzz import fuzz, process
 
@@ -52,21 +53,47 @@ ENTITY_FIELD_ALIASES: Dict[str, Dict[str, List[str]]] = {
     "bank_guarantees": {
         "id": ["id", "bg id"],
         "project_id": ["project id", "proj id"],
-        "project_name": ["project name", "project", "work name"],
-        "bg_number": ["bg number", "bg no", "guarantee number", "reference no"],
-        "bank_name": ["bank name", "bank", "issuing bank"],
-        "amount": ["amount", "bg amount", "guarantee amount", "value"],
-        "margin_pct": ["margin pct", "margin %", "cash margin %"],
-        "margin_amount": ["margin amount", "margin blocked", "blocked margin", "fd margin", "cash margin"],
-        "issue_date": ["issue date", "issued on", "start date"],
-        "expiry_date": ["expiry date", "valid till", "maturity date", "due date"],
-        "status": ["status", "bg status"],
+        "project_name": ["project name", "project", "work name", "contract name", "beneficiary"],
+        "bg_number": [
+            "bg number",
+            "bg no",
+            "bg ref",
+            "bg reference",
+            "guarantee number",
+            "guarantee no",
+            "reference no",
+            "bg #",
+        ],
+        "bank_name": ["bank name", "bank", "issuing bank", "banker"],
+        "amount": ["amount", "bg amount", "guarantee amount", "bg value", "value"],
+        "margin_pct": ["margin pct", "margin %", "cash margin %", "fd margin %", "margin rate"],
+        "margin_amount": [
+            "margin amount",
+            "margin blocked",
+            "blocked margin",
+            "fd margin",
+            "cash margin",
+            "margin money",
+        ],
+        "issue_date": ["issue date", "issued on", "date of issue", "start date", "effective date"],
+        "expiry_date": [
+            "expiry date",
+            "expiry",
+            "valid till",
+            "valid upto",
+            "valid up to",
+            "validity date",
+            "maturity date",
+            "claim expiry date",
+            "due date",
+        ],
+        "status": ["status", "bg status", "state"],
     },
 }
 
 
 def _clean_header(h: Any) -> str:
-    return re.sub(r"[_\-\s]+", " ", str(h or "")).strip().lower()
+    return re.sub(r"[_\-\s\.]+", " ", str(h or "")).strip().lower()
 
 
 def _serialize_cell(val: Any) -> Any:
@@ -77,18 +104,194 @@ def _serialize_cell(val: Any) -> Any:
     return str(val).strip() if isinstance(val, str) else val
 
 
+def _normalize_date_str(val: Any) -> Optional[str]:
+    if val is None:
+        return None
+    if isinstance(val, datetime):
+        return val.date().isoformat()
+    if isinstance(val, date):
+        return val.isoformat()
+    if isinstance(val, (int, float)) and 20000 <= float(val) <= 80000:
+        # Excel 1900-based serial date fallback
+        base = date(1899, 12, 30)
+        return (base + timedelta(days=int(val))).isoformat()
+
+    raw = str(val).strip()
+    if not raw or raw.lower() in {"none", "null", "na", "n/a", "-"}:
+        return None
+
+    for fmt in (
+        "%Y-%m-%d",
+        "%Y/%m/%d",
+        "%d-%m-%Y",
+        "%d/%m/%Y",
+        "%d.%m.%Y",
+        "%d-%b-%Y",
+        "%d %b %Y",
+        "%d %B %Y",
+        "%b %d, %Y",
+        "%B %d, %Y",
+        "%m/%d/%Y",
+    ):
+        try:
+            return datetime.strptime(raw[:32], fmt).date().isoformat()
+        except ValueError:
+            continue
+
+    iso_match = re.search(r"(\d{4})-(\d{2})-(\d{2})", raw)
+    if iso_match:
+        return iso_match.group(0)
+    return raw
+
+
+def _decode_csv_text(content: bytes) -> str:
+    for encoding in ("utf-8-sig", "utf-8", "utf-16", "cp1252", "latin-1"):
+        try:
+            return content.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return content.decode("utf-8", errors="replace")
+
+
+def _extract_bg_rows_from_pdf(content: bytes) -> Tuple[List[str], List[Dict[str, Any]]]:
+    """Extract tabular rows or single/multi BG metadata from a PDF file."""
+    doc = pymupdf.open(stream=content, filetype="pdf")
+    try:
+        # 1. Try PyMuPDF table detection across pages first
+        for page in doc:
+            try:
+                finder = page.find_tables()
+                tables = finder.tables if finder else []
+            except Exception:
+                tables = []
+            for tbl in tables:
+                data = tbl.extract() or []
+                clean_rows = [
+                    [str(c or "").replace("\n", " ").strip() for c in row]
+                    for row in data
+                    if any(str(c or "").strip() for c in row)
+                ]
+                if len(clean_rows) >= 2:
+                    raw_headers = clean_rows[0]
+                    headers = [
+                        h if h else f"col_{i+1}" for i, h in enumerate(raw_headers)
+                    ]
+                    rows: List[Dict[str, Any]] = []
+                    for r in clean_rows[1:]:
+                        row_dict = {
+                            headers[i]: (r[i] if i < len(r) else "")
+                            for i in range(len(headers))
+                        }
+                        if any(str(v).strip() for v in row_dict.values()):
+                            rows.append(row_dict)
+                    if rows:
+                        return headers, rows
+
+        # 2. Fallback: extract BG fields from narrative / letter PDF text
+        full_text = "\n".join(page.get_text("text") or "" for page in doc).strip()
+    finally:
+        doc.close()
+
+    if not full_text:
+        raise ValueError(
+            "Scanned or image-only PDF has no extractable text. Export as CSV/Excel or enter the BG manually."
+        )
+
+    bg_no_match = re.search(
+        r"(?:BG\s*(?:No\.?|Number|Ref(?:erence)?)|Bank Guarantee\s*(?:No\.?|Number))[\s:\-#]*([A-Z0-9][A-Z0-9\-/]{3,35})",
+        full_text,
+        flags=re.IGNORECASE,
+    )
+    bank_match = re.search(
+        r"(?:Issuing Bank|Bank Name|Name of Bank|Issued by)[\s:\-]+([A-Za-z0-9 &().\-]{3,60})",
+        full_text,
+        flags=re.IGNORECASE,
+    ) or re.search(
+        r"\b(State Bank of India|SBI|HDFC Bank|ICICI Bank|Axis Bank|Bank of Baroda|Punjab National Bank|PNB|Kotak Mahindra|IndusInd|Yes Bank|Canara Bank|Union Bank)\b",
+        full_text,
+        flags=re.IGNORECASE,
+    )
+    amt_match = re.search(
+        r"(?:Guarantee Amount|BG Amount|Sum\s*of|Amount|Value)[\s:\-]*(?:Rs\.?|INR|₹)?\s*([0-9][0-9,]*(?:\.[0-9]+)?(?:\s*(?:Cr|Crore|Lakh|Lac|L))?)",
+        full_text,
+        flags=re.IGNORECASE,
+    )
+    margin_pct_match = re.search(
+        r"(?:Margin|Cash Margin|FD Margin)[\s:\-]*([0-9]+(?:\.[0-9]+)?)\s*%",
+        full_text,
+        flags=re.IGNORECASE,
+    )
+    issue_match = re.search(
+        r"(?:Issue Date|Date of Issue|Issued On|Dated)[\s:\-]*([0-9]{1,4}[\-/\.][0-9A-Za-z]{1,9}[\-/\.][0-9]{2,4}|[0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{4})",
+        full_text,
+        flags=re.IGNORECASE,
+    )
+    expiry_match = re.search(
+        r"(?:Expiry Date|Valid\s*(?:Till|Up\s*to)|Date of Expiry|Claim Date)[\s:\-]*([0-9]{1,4}[\-/\.][0-9A-Za-z]{1,9}[\-/\.][0-9]{2,4}|[0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{4})",
+        full_text,
+        flags=re.IGNORECASE,
+    )
+    proj_match = re.search(
+        r"(?:Project|Work|Contract|Tender)[\s:\-]+([^\n]{4,80})",
+        full_text,
+        flags=re.IGNORECASE,
+    )
+
+    if not (bg_no_match or amt_match):
+        raise ValueError(
+            "Could not detect a Bank Guarantee table or BG number/amount in this PDF. Upload a CSV/Excel file or add the BG manually."
+        )
+
+    headers = [
+        "bg_number",
+        "bank_name",
+        "project_name",
+        "amount",
+        "margin_pct",
+        "issue_date",
+        "expiry_date",
+        "status",
+    ]
+    parsed_row = {
+        "bg_number": (bg_no_match.group(1).strip() if bg_no_match else "BG-PDF-1"),
+        "bank_name": (bank_match.group(1).strip() if bank_match else ""),
+        "project_name": (proj_match.group(1).strip() if proj_match else ""),
+        "amount": (amt_match.group(1).strip() if amt_match else "0"),
+        "margin_pct": (margin_pct_match.group(1).strip() if margin_pct_match else "20"),
+        "issue_date": (_normalize_date_str(issue_match.group(1)) if issue_match else date.today().isoformat()) or date.today().isoformat(),
+        "expiry_date": (_normalize_date_str(expiry_match.group(1)) if expiry_match else date.today().isoformat()) or date.today().isoformat(),
+        "status": "Active",
+    }
+    return headers, [parsed_row]
+
+
 def parse_tabular_file(filename: str, content: bytes) -> Tuple[List[str], List[Dict[str, Any]]]:
-    """Parse .csv or .xlsx bytes into (headers, row_dicts)."""
+    """Parse .csv, .xlsx, or table/BG .pdf bytes into (headers, row_dicts)."""
     lower_name = (filename or "").lower()
-    if lower_name.endswith(".xlsx") or lower_name.endswith(".xlsm"):
-        wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+    if lower_name.endswith(".pdf") or content[:4] == b"%PDF":
+        return _extract_bg_rows_from_pdf(content)
+
+    if lower_name.endswith(".xlsx") or lower_name.endswith(".xlsm") or content[:2] == b"PK":
+        try:
+            wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+        except Exception as exc:
+            raise ValueError(f"Could not read Excel workbook: {exc}") from exc
         ws = wb.active
         rows_iter = ws.iter_rows(values_only=True)
-        raw_headers = next(rows_iter, None)
+        raw_headers = None
+        for candidate in rows_iter:
+            if candidate and any(v is not None and str(v).strip() != "" for v in candidate):
+                raw_headers = candidate
+                break
         if not raw_headers:
             wb.close()
             return [], []
-        headers = [str(h).strip() if h is not None else f"col_{i+1}" for i, h in enumerate(raw_headers)]
+        # Trim trailing empty header columns
+        last_non_empty = len(raw_headers) - 1
+        while last_non_empty >= 0 and (raw_headers[last_non_empty] is None or str(raw_headers[last_non_empty]).strip() == ""):
+            last_non_empty -= 1
+        trimmed_headers = raw_headers[: last_non_empty + 1]
+        headers = [str(h).strip() if h is not None and str(h).strip() else f"col_{i+1}" for i, h in enumerate(trimmed_headers)]
         rows: List[Dict[str, Any]] = []
         for row_vals in rows_iter:
             if row_vals is None or all(v is None or str(v).strip() == "" for v in row_vals):
@@ -101,14 +304,33 @@ def parse_tabular_file(filename: str, content: bytes) -> Tuple[List[str], List[D
         wb.close()
         return headers, rows
 
-    text = content.decode("utf-8-sig", errors="replace")
-    reader = csv.DictReader(io.StringIO(text))
+    if lower_name.endswith(".xls"):
+        raise ValueError(
+            "Legacy binary .xls files are not supported directly. Please save as .xlsx or .csv and upload again."
+        )
+
+    text = _decode_csv_text(content)
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return [], []
+    delimiter = ","
+    try:
+        dialect = csv.Sniffer().sniff("\n".join(lines[:5]), delimiters=",;\t|")
+        delimiter = dialect.delimiter
+    except Exception:
+        delimiter = ","
+
+    reader = csv.DictReader(io.StringIO("\n".join(lines)), delimiter=delimiter)
     if not reader.fieldnames:
         return [], []
-    headers = [h.strip() for h in reader.fieldnames if h is not None]
+    headers = [h.strip() for h in reader.fieldnames if h is not None and h.strip() != ""]
     rows = []
     for raw_row in reader:
-        cleaned = {k.strip(): (v.strip() if isinstance(v, str) else v) for k, v in raw_row.items() if k is not None}
+        cleaned = {
+            k.strip(): (v.strip() if isinstance(v, str) else v)
+            for k, v in raw_row.items()
+            if k is not None and k.strip() != ""
+        }
         if any(str(v or "").strip() != "" for v in cleaned.values()):
             rows.append(cleaned)
     return headers, rows
@@ -192,12 +414,21 @@ def suggest_column_mappings(
         if low_conf:
             requires_confirmation = True
 
+        samples: List[str] = []
+        for r in rows[:5]:
+            val = str(r.get(header, "") or "").strip()
+            if val and val not in samples:
+                samples.append(val)
+            if len(samples) >= 2:
+                break
+
         mappings.append(
             CsvColumnMapping(
                 source_column=header,
                 target_field=best_field,
                 confidence=round(confidence, 1),
                 needs_confirmation=low_conf,
+                sample_values=samples,
             )
         )
 
@@ -217,7 +448,8 @@ def coerce_float(val: Any, default: float = 0.0) -> float:
         return default
     if isinstance(val, (int, float)):
         return float(val)
-    text = re.sub(r"[₹$,\s]", "", str(val)).strip()
+    text = re.sub(r"[₹$,%\s]", "", str(val)).strip()
+    text = re.sub(r"^(?:rs\.?|inr)", "", text, flags=re.IGNORECASE).strip()
     m = re.match(r"^(-?[0-9]+(?:\.[0-9]+)?)(cr|crore|lakh|lac|l)?$", text, flags=re.IGNORECASE)
     if not m:
         try:
@@ -265,14 +497,32 @@ def coerce_record(
         if f in mapped:
             mapped[f] = coerce_float(mapped[f], 0.0)
 
+    date_fields = {
+        "start_date",
+        "end_date",
+        "raised_date",
+        "due_date",
+        "paid_date",
+        "issue_date",
+        "expiry_date",
+    }
+    for df in date_fields:
+        if df in mapped:
+            mapped[df] = _normalize_date_str(mapped[df])
+
     if entity_type == "ra_bills":
         if not mapped.get("paid_date"):
             mapped["paid_date"] = None
         if not mapped.get("due_date"):
             mapped["due_date"] = None
     elif entity_type == "bank_guarantees":
-        if "margin_amount" not in mapped or mapped["margin_amount"] == 0.0:
-            amt = float(mapped.get("amount", 0.0))
+        amt = float(mapped.get("amount", 0.0))
+        if "margin_pct" not in mapped or float(mapped.get("margin_pct") or 0.0) <= 0.0:
+            if float(mapped.get("margin_amount") or 0.0) > 0.0 and amt > 0.0:
+                mapped["margin_pct"] = round((float(mapped["margin_amount"]) / amt) * 100.0, 2)
+            else:
+                mapped["margin_pct"] = 20.0
+        if "margin_amount" not in mapped or float(mapped.get("margin_amount") or 0.0) == 0.0:
             mpct = float(mapped.get("margin_pct", 20.0))
             mapped["margin_amount"] = round(amt * (mpct / 100.0), 2)
     elif entity_type == "projects":

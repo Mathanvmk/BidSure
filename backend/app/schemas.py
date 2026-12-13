@@ -455,6 +455,7 @@ class CsvColumnMapping(BaseModel):
     target_field: str | None
     confidence: float
     needs_confirmation: bool
+    sample_values: list[str] = Field(default_factory=list)
 
 
 class CsvMappingResponse(BaseModel):
@@ -465,6 +466,7 @@ class CsvMappingResponse(BaseModel):
     preview_rows: list[dict[str, Any]] = Field(default_factory=list)
     imported_count: int = 0
     requires_confirmation: bool = False
+    available_target_fields: list[str] = Field(default_factory=list)
 
 
 class AlertItem(BaseModel):

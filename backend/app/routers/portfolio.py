@@ -414,9 +414,14 @@ async def import_csv_or_excel(
     cid = user.contractor_id
     filename = file.filename or "import.csv"
     content = await file.read()
-    headers, rows = parse_tabular_file(filename, content)
+    try:
+        headers, rows = parse_tabular_file(filename, content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not headers:
-        raise HTTPException(status_code=400, detail="Uploaded CSV/Excel file has no header row.")
+        raise HTTPException(status_code=400, detail="Uploaded file has no header row or recognizable columns.")
+    if not rows:
+        raise HTTPException(status_code=400, detail="Uploaded file contains headers but no data rows.")
 
     chosen_entity = entity_type or entity_type_form
 
@@ -469,6 +474,7 @@ async def import_csv_or_excel(
         preview_rows=rows[:5],
         imported_count=imported_count,
         requires_confirmation=requires_confirmation,
+        available_target_fields=suggestion.get("available_target_fields", []),
     )
 
 

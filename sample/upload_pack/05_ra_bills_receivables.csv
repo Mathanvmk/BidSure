@@ -1,0 +1,7 @@
+id,project_id,project_name,bill_number,amount,retention_pct,raised_date,due_date,paid_date,status
+ra-up-1,proj-on-1,NH-52 Four-Laning (Kota-Jhalawar),RA-52-09,7200000,5.0,2026-11-28,2026-12-28,,Pending
+ra-up-2,proj-on-2,Pune Metro Feeder Viaduct,RA-PM-05,5400000,5.0,2026-10-01,2026-11-05,,Overdue
+ra-up-3,proj-on-3,Indore Water Supply Network,RA-IN-04,3800000,5.0,2026-12-02,2027-01-02,,Pending
+ra-up-4,proj-on-1,NH-52 Four-Laning (Kota-Jhalawar),RA-52-08,6800000,5.0,2026-09-10,2026-10-10,2026-10-28,Paid
+ra-up-5,proj-on-2,Pune Metro Feeder Viaduct,RA-PM-04,6100000,5.0,2026-08-05,2026-09-05,2026-09-22,Paid
+ra-up-6,proj-hist-4,Surat Industrial Township Block B (Profit),RA-GI-12,4900000,5.0,2026-01-12,2026-02-12,2026-02-27,Paid

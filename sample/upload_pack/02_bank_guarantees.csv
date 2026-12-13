@@ -1,0 +1,4 @@
+id,project_id,project_name,bg_number,bank_name,amount,margin_pct,margin_amount,issue_date,expiry_date,status
+bg-up-1,proj-on-1,NH-52 Four-Laning (Kota-Jhalawar),BG-SBI-2025-101,State Bank of India (SBI),12500000,20.0,2500000,2025-12-25,2026-12-25,Active
+bg-up-2,proj-on-2,Pune Metro Feeder Viaduct,BG-SBI-2026-204,State Bank of India (SBI),11000000,15.0,1650000,2026-04-10,2027-08-15,Active
+bg-up-3,proj-on-3,Indore Water Supply Network,BG-HDFC-2026-309,HDFC Bank,7500000,20.0,1500000,2026-07-01,2027-11-30,Active

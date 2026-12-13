@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react'
+import { BidSureLogo } from '@/components/BidSureLogo'
 import { InteractiveDotBackdrop } from '@/components/InteractiveDotBackdrop'
 import { Button, Input } from '@/components/ui/primitives'
 import { useAuth } from '@/lib/auth'
@@ -47,14 +48,7 @@ export function LoginPage() {
       <div className="relative z-10 mx-auto grid w-full max-w-6xl grid-cols-1 lg:grid-cols-12">
         <div className="flex flex-col justify-center px-6 py-12 sm:px-12 lg:col-span-6">
           <div className="mx-auto w-full max-w-md space-y-8">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)] text-sm font-bold text-[var(--accent-fg)] shadow-sm">
-                B
-              </div>
-              <span className="text-lg font-semibold tracking-tight">
-                Bid<span className="text-[var(--accent)]">Sure</span>
-              </span>
-            </div>
+            <BidSureLogo size="lg" showTagline />
 
             <div>
               <h1 className="text-3xl font-semibold tracking-tight text-[var(--text-primary)]">

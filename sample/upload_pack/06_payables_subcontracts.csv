@@ -1,0 +1,3 @@
+id,name,client_name,contract_value,total_cost,monthly_burn,retention_pct,retention_held,vendor_dues,start_date,end_date,status
+proj-pay-1,Bitumen & Aggregates Supply Package (NH-52),IOCL & Quarry Vendors,18000000,18900000,1400000,0.0,0,2850000,2026-04-01,2027-03-31,Ongoing
+proj-pay-2,Precast Girder Fabrication Subcontract (Pune),Shree Precast Works,14500000,13100000,950000,0.0,0,1950000,2026-05-15,2027-04-30,Ongoing
